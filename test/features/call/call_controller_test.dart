@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:ask_me_today/core/errors/app_error.dart';
 import 'package:ask_me_today/core/result.dart';
 import 'package:ask_me_today/features/call/call_controller.dart';
@@ -446,6 +448,94 @@ void main() {
       c.handle(const SttPartial('다시'));
       async.flushMicrotasks();
       expect(c.state, isA<Transcribing>());
+    });
+  });
+
+  test('elapsed < 30s에서 UserEnd → ConfirmingEnd(before)', () {
+    fakeAsync((async) {
+      final clock = _Clock(DateTime(2026, 4, 20, 21, 45));
+      final tts = FakeTts();
+      final stt = FakeStt();
+      final c = build(now: clock.now, tts: tts, stt: stt);
+      _bootToListening(async, c);
+      // elapsed is 0 at this point — bootToListening doesn't advance clock
+      clock.advance(const Duration(seconds: 20));
+
+      c.handle(const UserEnd());
+      async.flushMicrotasks();
+
+      expect(c.state, isA<ConfirmingEnd>());
+      expect((c.state as ConfirmingEnd).before, isA<Listening>());
+      expect(stt.calls, contains('cancel'));
+    });
+  });
+
+  test('elapsed >= 30s에서 UserEnd → Summarizing', () {
+    fakeAsync((async) {
+      final clock = _Clock(DateTime(2026, 4, 20, 21, 45));
+      final c = build(now: clock.now);
+      _bootToListening(async, c);
+      clock.advance(const Duration(seconds: 45));
+
+      c.handle(const UserEnd());
+      async.flushMicrotasks();
+
+      expect(c.state, anyOf(isA<Summarizing>(), isA<Done>()));
+    });
+  });
+
+  test('AiSpeaking에서 UserEnd → tts.stop 호출', () {
+    fakeAsync((async) {
+      final clock = _Clock(DateTime(2026, 4, 20, 21, 45));
+      final tts = FakeTts();
+      final c = build(now: clock.now, tts: tts);
+      _bootToAiSpeaking(async, c);
+      clock.advance(const Duration(seconds: 10));
+
+      final spokenBefore = tts.spokenTexts.length;
+      c.handle(const UserEnd());
+      async.flushMicrotasks();
+
+      expect(c.state, isA<ConfirmingEnd>());
+      // tts.stop() 호출 여부 확인 — FakeTts.stop()은 _speaking=false 설정
+      expect(tts.isSpeaking, false);
+      expect(tts.spokenTexts.length, spokenBefore);
+    });
+  });
+
+  test('Thinking에서 UserEnd → 종료 흐름 진입', () {
+    fakeAsync((async) {
+      final clock = _Clock(DateTime(2026, 4, 20, 21, 45));
+      final llm = FakeLlmPort()
+        ..onReply = (_, __, ___) async {
+          // LLM이 무한 대기
+          final completer = Completer<Result<String, LlmError>>();
+          return completer.future;
+        };
+      final c = build(now: clock.now, llm: llm);
+      _bootToListening(async, c);
+      c.handle(const SttFinal('생각 중일 때 종료.'));
+      async.flushMicrotasks();
+      expect(c.state, isA<Thinking>());
+
+      clock.advance(const Duration(seconds: 20));
+      c.handle(const UserEnd());
+      async.flushMicrotasks();
+
+      expect(c.state, isA<ConfirmingEnd>());
+    });
+  });
+
+  test('Starting 중 UserCancelStarting → Idle', () {
+    fakeAsync((async) {
+      final c = build();
+      c.handle(const StartCall());
+      expect(c.state, isA<Starting>());
+
+      c.handle(const UserCancelStarting());
+      async.flushMicrotasks();
+
+      expect(c.state, isA<Idle>());
     });
   });
 }

@@ -4,10 +4,13 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:uuid/uuid.dart';
 
 import '../../core/errors/app_error.dart';
 import '../../core/result.dart';
 import '../../data/models/message.dart';
+import '../../data/models/retrospect.dart';
+import '../../data/models/turn.dart';
 import '../../services/audio_session_service.dart';
 import '../../services/stt_service.dart';
 import '../../services/tts_service.dart';
@@ -125,9 +128,82 @@ class CallController extends StateNotifier<CallState> {
         );
       case (Thinking(), LlmFailed(:final error)):
         await _applyLlmAction(error);
+      case (
+          AiSpeaking() || Listening() || Transcribing() || Thinking(),
+          UserEnd(),
+        ):
+        _cancelSilenceTimer();
+        await tts.stop();
+        await stt.cancel();
+        await _endCall(s);
+      case (Starting(), UserCancelStarting()):
+        _countdown?.cancel();
+        _countdown = null;
+        state = const Idle();
       default:
         break;
     }
+  }
+
+  Future<void> _endCall(CallState s) async {
+    final elapsed = _computeElapsed();
+    if (elapsed < endConfirmThreshold) {
+      state = ConfirmingEnd(
+        before: s,
+        history: s.history,
+        elapsed: elapsed,
+        crisisMode: s.crisisMode,
+        soften1Used: s.soften1Used,
+        soften2Used: s.soften2Used,
+      );
+    } else {
+      state = Summarizing(
+        history: s.history,
+        elapsed: elapsed,
+        crisisMode: s.crisisMode,
+      );
+      unawaited(_runSummary());
+    }
+  }
+
+  Future<void> _runSummary() async {
+    final s = state;
+    if (s is! Summarizing) return;
+    final userTurns = s.history.where((m) => m.role == 'user').length;
+    if (userTurns < 2) {
+      state = const Done();
+      return;
+    }
+    final res = await llm.summarize(s.history);
+    final s2 = state;
+    if (s2 is! Summarizing) return;
+    switch (res) {
+      case Ok(:final value):
+        final draft = Retrospect(
+          id: const Uuid().v4(),
+          createdAt: now(),
+          durationSec: s2.elapsed.inSeconds,
+          turns: _messagesToTurns(s2.history),
+          summary: value.summary,
+          keywords: value.keywords,
+          mood: value.mood,
+        );
+        state = Done(draft: draft, history: s2.history);
+      case Err(error: _):
+        state = Done(history: s2.history);
+    }
+  }
+
+  List<Turn> _messagesToTurns(List<Message> history) {
+    final at = _callStartedAt ?? now();
+    return history
+        .where((m) => m.role == 'user' || m.role == 'assistant')
+        .map((m) => Turn(
+              speaker: m.role == 'user' ? 'user' : 'ai',
+              text: m.content,
+              at: at,
+            ))
+        .toList();
   }
 
   void _enterListening({
