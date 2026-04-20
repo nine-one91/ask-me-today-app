@@ -19,7 +19,7 @@ LlmAction decideLlmAction(LlmError err, {required int retryCount}) {
     LlmRateLimited(:final retryAfter) => retryCount < 1
         ? LlmAction(
             kind: LlmActionKind.retry,
-            delay: retryAfter ?? const Duration(seconds: 1),
+            delay: retryAfter ?? llmRateLimitFallbackDelay,
           )
         : const LlmAction(kind: LlmActionKind.dropToListening),
     LlmBadResponse() => retryCount < 1

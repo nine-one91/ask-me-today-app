@@ -24,6 +24,7 @@ const summarizeTimeout = Duration(seconds: 15);
 const ttsTimeout = Duration(seconds: 20);
 
 const llmBackoffBase = Duration(milliseconds: 500);
+const llmRateLimitFallbackDelay = Duration(seconds: 1);
 const hiveWriteWrap = Duration(seconds: 5);
 
 const micRewardOnceDailyKey = 'mic_reward_last_shown';
