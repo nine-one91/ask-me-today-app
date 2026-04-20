@@ -4,14 +4,14 @@ import 'package:flutter_test/flutter_test.dart';
 void main() {
   group('Result', () {
     test('Ok.value와 isOk', () {
-      const r = Ok<int, String>(42);
+      const Result<int, String> r = Ok(42);
       expect(r.isOk, true);
       expect(r.isErr, false);
       expect((r as Ok<int, String>).value, 42);
     });
 
     test('Err.error와 isErr', () {
-      const r = Err<int, String>('nope');
+      const Result<int, String> r = Err('nope');
       expect(r.isErr, true);
       expect((r as Err<int, String>).error, 'nope');
     });
