@@ -85,4 +85,24 @@ void main() {
     expect(events.last.map((e) => e.id).toSet(), {'a', 'b'});
     await sub.cancel();
   });
+
+  group('migration', () {
+    test('app_meta에 schemaVersion 없으면 현재 버전으로 기록', () async {
+      final meta = await Hive.openBox<dynamic>(HiveBoxes.appMeta);
+      expect(meta.get('schemaVersion'), isNull);
+
+      final report = await repo.migrateIfNeeded();
+
+      expect(report.migrated, true);
+      expect(meta.get('schemaVersion'), HiveBoxes.currentSchemaVersion);
+    });
+
+    test('이미 현재 버전이면 no-op', () async {
+      final meta = await Hive.openBox<dynamic>(HiveBoxes.appMeta);
+      await meta.put('schemaVersion', HiveBoxes.currentSchemaVersion);
+
+      final report = await repo.migrateIfNeeded();
+      expect(report.migrated, false);
+    });
+  });
 }

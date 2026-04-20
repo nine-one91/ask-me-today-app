@@ -57,6 +57,17 @@ class RetrospectRepository {
 
   Future<void> clearAll() async => _requireBox.clear();
 
+  Future<MigrationReport> migrateIfNeeded() async {
+    final meta = await Hive.openBox<dynamic>(HiveBoxes.appMeta);
+    final current = meta.get('schemaVersion') as int?;
+    if (current == HiveBoxes.currentSchemaVersion) {
+      return const MigrationReport(migrated: false);
+    }
+    // MVP는 스키마 v1만 존재. 향후 변경 시 여기서 분기한다.
+    await meta.put('schemaVersion', HiveBoxes.currentSchemaVersion);
+    return const MigrationReport(migrated: true);
+  }
+
   Stream<List<Retrospect>> watchAll() {
     final box = _requireBox;
     late final StreamController<List<Retrospect>> controller;
@@ -78,4 +89,10 @@ class RetrospectRepository {
     );
     return controller.stream;
   }
+}
+
+class MigrationReport {
+  const MigrationReport({required this.migrated, this.backupBoxName});
+  final bool migrated;
+  final String? backupBoxName;
 }
