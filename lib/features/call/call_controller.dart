@@ -14,6 +14,7 @@ import '../../data/models/turn.dart';
 import '../../services/audio_session_service.dart';
 import '../../services/stt_service.dart';
 import '../../services/tts_service.dart';
+import '../../services/wakelock_controller.dart';
 import 'call_event.dart';
 import 'call_state.dart';
 import 'crisis_filter.dart';
@@ -29,6 +30,7 @@ class CallController extends StateNotifier<CallState> {
     required this.tts,
     required this.audio,
     required this.llm,
+    required this.wakelock,
     required this.now,
     this.seed,
     this.lastOpener,
@@ -39,6 +41,7 @@ class CallController extends StateNotifier<CallState> {
   final TtsService tts;
   final AudioSessionService audio;
   final LlmPort llm;
+  final WakelockController wakelock;
   final DateTime Function() now;
   final int? seed;
   final String? lastOpener;
@@ -64,6 +67,7 @@ class CallController extends StateNotifier<CallState> {
           countdownTick,
           (_) => handle(const CountdownTick()),
         );
+        await wakelock.enable();
       case (Starting(:final countdown), CountdownTick()):
         if (countdown > 0) {
           state = Starting(countdown: countdown - 1);
@@ -494,6 +498,17 @@ class CallController extends StateNotifier<CallState> {
         await stt.startListening();
       case LlmActionKind.fatal:
         state = Fatal(error: error, history: s2.history);
+    }
+  }
+
+  @override
+  set state(CallState value) {
+    super.state = value;
+    if (value is Done || value is Fatal) {
+      _countdown?.cancel();
+      _countdown = null;
+      _cancelSilenceTimer();
+      unawaited(wakelock.disable());
     }
   }
 

@@ -25,6 +25,7 @@ CallController build({
   FakeTts? tts,
   FakeAudioSession? audio,
   FakeLlmPort? llm,
+  FakeWakelock? wakelock,
   DateTime Function()? now,
   int? seed,
   String? lastOpener,
@@ -35,6 +36,7 @@ CallController build({
       tts: tts ?? FakeTts(),
       audio: audio ?? FakeAudioSession(),
       llm: llm ?? FakeLlmPort(),
+      wakelock: wakelock ?? FakeWakelock(),
       now: now ?? () => DateTime(2026, 4, 20, 21, 45),
       seed: seed ?? 0,
       lastOpener: lastOpener,
@@ -803,6 +805,57 @@ void main() {
 
       expect(c.state, isA<Paused>());
       expect((c.state as Paused).reason, PauseReason.crisis);
+    });
+  });
+
+  test('StartCall 시 wakelock.enable() 호출', () {
+    fakeAsync((async) {
+      final wl = FakeWakelock();
+      final c = build(wakelock: wl);
+
+      c.handle(const StartCall());
+      async.flushMicrotasks();
+
+      expect(wl.enableCount, 1);
+      expect(wl.enabled, true);
+    });
+  });
+
+  test('Done 진입 시 wakelock.disable() 호출 + 타이머 정리', () {
+    fakeAsync((async) {
+      final wl = FakeWakelock();
+      final c = build(wakelock: wl);
+      _bootToListening(async, c);
+      expect(wl.enabled, true);
+
+      c.handle(const UserDiscard()); // Paused 없이는 discard 불가이므로 Backgrounded 먼저
+      async.flushMicrotasks();
+      // UserDiscard only valid from Paused — drive properly
+      c.handle(const Backgrounded());
+      async.flushMicrotasks();
+      c.handle(const UserDiscard());
+      async.flushMicrotasks();
+
+      expect(c.state, isA<Done>());
+      expect(wl.disableCount, greaterThanOrEqualTo(1));
+      expect(wl.enabled, false);
+    });
+  });
+
+  test('Fatal 진입 시 wakelock.disable() 호출', () {
+    fakeAsync((async) {
+      final wl = FakeWakelock();
+      final llm = FakeLlmPort()
+        ..onReply = (_, __, ___) async =>
+            const Err<String, LlmError>(LlmUnauthorized());
+      final c = build(wakelock: wl, llm: llm);
+      _bootToListening(async, c);
+
+      c.handle(const SttFinal('trigger 401'));
+      async.flushMicrotasks();
+
+      expect(c.state, isA<Fatal>());
+      expect(wl.disableCount, greaterThanOrEqualTo(1));
     });
   });
 }
