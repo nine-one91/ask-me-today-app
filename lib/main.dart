@@ -1,35 +1,49 @@
-// 앱 진입점. Hive·dotenv 초기화와 ProviderScope 장착만 한다.
-// 실제 위젯 트리는 app.dart에서 구성한다. (현재는 Phase 0 스켈레톤)
+// 앱 진입. Env·Hive 초기화, Repository 부트, ProviderScope 장착까지만 수행한다.
+// UI 트리는 app.dart에서 조립한다.
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:hive_flutter/hive_flutter.dart';
+
+import 'app.dart';
+import 'core/di.dart';
+import 'core/env.dart';
+import 'data/hive_boxes.dart';
+import 'data/models/retrospect.dart';
+import 'data/models/turn.dart';
+import 'data/repositories/retrospect_repository.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await SystemChrome.setPreferredOrientations(const [
     DeviceOrientation.portraitUp,
   ]);
-  runApp(const _Placeholder());
-}
 
-class _Placeholder extends StatelessWidget {
-  const _Placeholder();
-
-  @override
-  Widget build(BuildContext context) {
-    return MaterialApp(
-      debugShowCheckedModeBanner: false,
-      themeMode: ThemeMode.dark,
-      darkTheme: ThemeData.dark(useMaterial3: true),
-      home: const Scaffold(
-        backgroundColor: Color(0xFF0E0E10),
-        body: Center(
-          child: Text(
-            'ask_me_today',
-            style: TextStyle(color: Color(0xFFF4F4F5)),
-          ),
-        ),
-      ),
-    );
+  try {
+    await Env.load();
+  } catch (_) {
+    // .env 미비: dart-define fallback만 사용.
   }
+
+  await Hive.initFlutter();
+  if (!Hive.isAdapterRegistered(HiveTypeIds.retrospect)) {
+    Hive.registerAdapter(RetrospectAdapter());
+  }
+  if (!Hive.isAdapterRegistered(HiveTypeIds.turn)) {
+    Hive.registerAdapter(TurnAdapter());
+  }
+
+  final repo = RetrospectRepository();
+  await repo.init();
+  await repo.migrateIfNeeded();
+
+  runApp(
+    ProviderScope(
+      overrides: [
+        retrospectRepositoryProvider.overrideWithValue(repo),
+      ],
+      child: const AskMeTodayApp(),
+    ),
+  );
 }
