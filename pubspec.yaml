@@ -21,7 +21,7 @@ dependencies:
   hive_flutter: ^1.1.0
 
   # 음성 I/O
-  speech_to_text: ^6.6.0
+  speech_to_text: ^7.0.0
   flutter_tts: ^4.0.2
   audio_session: ^0.1.21
 
