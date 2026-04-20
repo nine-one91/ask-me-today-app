@@ -5,11 +5,15 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/errors/app_error.dart';
+import '../../core/result.dart';
+import '../../data/models/message.dart';
 import '../../services/audio_session_service.dart';
 import '../../services/stt_service.dart';
 import '../../services/tts_service.dart';
 import 'call_event.dart';
 import 'call_state.dart';
+import 'error_policy.dart';
 import 'llm_port.dart';
 import 'openers.dart';
 import 'timings.dart';
@@ -77,8 +81,119 @@ class CallController extends StateNotifier<CallState> {
           soften1Used: s.soften1Used,
           soften2Used: s.soften2Used,
         );
+      case (Listening() || Transcribing(), SttPartial(:final text)):
+        state = Transcribing(
+          partial: text,
+          history: s.history,
+          elapsed: _computeElapsed(),
+          crisisMode: s.crisisMode,
+          soften1Used: s.soften1Used,
+          soften2Used: s.soften2Used,
+        );
+      case (Listening() || Transcribing(), SttFinal(:final text)):
+        await stt.stopListening();
+        final trimmed = text.trim();
+        if (trimmed.isEmpty) {
+          state = Listening(
+            firstTurn: !s.history.any((m) => m.role == 'user'),
+            history: s.history,
+            elapsed: _computeElapsed(),
+            crisisMode: s.crisisMode,
+            soften1Used: s.soften1Used,
+            soften2Used: s.soften2Used,
+          );
+          await stt.startListening();
+          return;
+        }
+        final updated = [...s.history, Message(role: 'user', content: trimmed)];
+        state = Thinking(
+          retryCount: 0,
+          history: updated,
+          elapsed: _computeElapsed(),
+          crisisMode: s.crisisMode,
+          soften1Used: s.soften1Used,
+          soften2Used: s.soften2Used,
+        );
+        unawaited(_askLlm());
+      case (Listening() || Transcribing(), SttEmpty()):
+        state = Listening(
+          firstTurn: !s.history.any((m) => m.role == 'user'),
+          history: s.history,
+          elapsed: _computeElapsed(),
+          crisisMode: s.crisisMode,
+          soften1Used: s.soften1Used,
+          soften2Used: s.soften2Used,
+        );
+      case (Thinking(), LlmFailed(:final error)):
+        await _applyLlmAction(error);
       default:
         break;
+    }
+  }
+
+  Future<void> _askLlm() async {
+    final s = state;
+    if (s is! Thinking) return;
+    final closing = s.elapsed >= closingModeAt;
+    final res = await llm.reply(
+      history: s.history,
+      elapsed: s.elapsed,
+      closing: closing,
+    );
+    final s2 = state;
+    if (s2 is! Thinking) return;
+    switch (res) {
+      case Ok(:final value):
+        final history = [
+          ...s2.history,
+          Message(role: 'assistant', content: value),
+        ];
+        state = AiSpeaking(
+          text: value,
+          history: history,
+          elapsed: _computeElapsed(),
+          crisisMode: s2.crisisMode,
+          soften1Used: s2.soften1Used,
+          soften2Used: s2.soften2Used,
+        );
+        await audio.configureForTts();
+        await tts.speak(value);
+      case Err(:final error):
+        await _applyLlmAction(error);
+    }
+  }
+
+  Future<void> _applyLlmAction(LlmError error) async {
+    final s2 = state;
+    if (s2 is! Thinking) return;
+    final action = decideLlmAction(error, retryCount: s2.retryCount);
+    switch (action.kind) {
+      case LlmActionKind.retry:
+        state = Thinking(
+          retryCount: s2.retryCount + 1,
+          history: s2.history,
+          elapsed: s2.elapsed,
+          crisisMode: s2.crisisMode,
+          soften1Used: s2.soften1Used,
+          soften2Used: s2.soften2Used,
+        );
+        if (action.delay > Duration.zero) {
+          await Future<void>.delayed(action.delay);
+        }
+        await _askLlm();
+      case LlmActionKind.dropToListening:
+        state = Listening(
+          firstTurn: false,
+          history: s2.history,
+          elapsed: _computeElapsed(),
+          crisisMode: s2.crisisMode,
+          soften1Used: s2.soften1Used,
+          soften2Used: s2.soften2Used,
+        );
+        await audio.configureForStt();
+        await stt.startListening();
+      case LlmActionKind.fatal:
+        state = Fatal(error: error, history: s2.history);
     }
   }
 
