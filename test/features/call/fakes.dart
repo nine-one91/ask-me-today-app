@@ -7,11 +7,14 @@ import 'dart:ui';
 import 'package:ask_me_today/core/errors/app_error.dart';
 import 'package:ask_me_today/core/result.dart';
 import 'package:ask_me_today/data/models/message.dart';
+import 'package:ask_me_today/features/call/llm_port.dart';
 import 'package:ask_me_today/services/audio_session_service.dart';
 import 'package:ask_me_today/services/connectivity_service.dart';
+import 'package:ask_me_today/services/llm_service.dart' show Summary;
 import 'package:ask_me_today/services/permission_service.dart';
 import 'package:ask_me_today/services/stt_service.dart';
 import 'package:ask_me_today/services/tts_service.dart';
+import 'package:ask_me_today/services/wakelock_controller.dart';
 
 class FakeStt implements SttService {
   final _partial = StreamController<String>.broadcast();
@@ -107,34 +110,38 @@ class FakeTts implements TtsService {
   Future<void> dispose() => _events.close();
 }
 
-typedef LlmReplyResolver = Future<Result<String, LlmError>> Function(
-  List<Message> history,
-  Duration elapsed,
-  bool closing,
-);
+class FakeLlmPort implements LlmPort {
+  Future<Result<String, LlmError>> Function(
+    List<Message> history,
+    Duration elapsed,
+    bool closing,
+  )? onReply;
+  Future<Result<Summary, LlmError>> Function(List<Message> history)? onSummarize;
 
-typedef LlmSummarizeResolver = Future<Result<Summary, LlmError>> Function(
-  List<Message> history,
-);
+  final List<List<Message>> replyHistories = [];
+  final List<List<Message>> summarizeHistories = [];
 
-/// CallController가 쓰는 LLM 의존성을 축약해 Fake로 표현.
-/// (Phase 1의 LlmService는 final 구현이라 구조적 대체가 어렵기 때문에,
-/// Phase 2b에서 CallController가 받을 인터페이스를 정의할 때 이 타입을 참고한다.)
-class FakeLlm {
-  FakeLlm({this.reply, this.summarize});
-  LlmReplyResolver? reply;
-  LlmSummarizeResolver? summarize;
-}
+  @override
+  Future<Result<String, LlmError>> reply({
+    required List<Message> history,
+    required Duration elapsed,
+    required bool closing,
+  }) {
+    replyHistories.add(List.unmodifiable(history));
+    return onReply?.call(history, elapsed, closing) ??
+        Future.value(const Ok('응, 계속 얘기해줘.'));
+  }
 
-class Summary {
-  const Summary({
-    required this.summary,
-    required this.keywords,
-    required this.mood,
-  });
-  final String summary;
-  final List<String> keywords;
-  final String mood;
+  @override
+  Future<Result<Summary, LlmError>> summarize(List<Message> history) {
+    summarizeHistories.add(List.unmodifiable(history));
+    return onSummarize?.call(history) ??
+        Future.value(const Ok(Summary(
+          summary: '요약 샘플.',
+          keywords: ['a', 'b', 'c'],
+          mood: '🙂',
+        )));
+  }
 }
 
 class FakeAudioSession implements AudioSessionService {
@@ -191,4 +198,22 @@ class FakePermission implements PermissionService {
 
   @override
   Future<bool> openAppSettings() async => true;
+}
+
+class FakeWakelock implements WakelockController {
+  bool enabled = false;
+  int enableCount = 0;
+  int disableCount = 0;
+
+  @override
+  Future<void> enable() async {
+    enabled = true;
+    enableCount++;
+  }
+
+  @override
+  Future<void> disable() async {
+    enabled = false;
+    disableCount++;
+  }
 }

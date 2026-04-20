@@ -4,6 +4,9 @@
 const countdownDuration = Duration(milliseconds: 1500);
 const countdownTick = Duration(milliseconds: 300);
 
+const silenceTick = Duration(milliseconds: 100);
+const elapsedTick = Duration(seconds: 1);
+
 const sttListenFor = Duration(seconds: 30);
 const sttPauseFor = Duration(milliseconds: 1500);
 const sttExtraWaitIfEmpty = Duration(milliseconds: 2500);
