@@ -16,6 +16,7 @@ import 'call_state.dart';
 import 'error_policy.dart';
 import 'llm_port.dart';
 import 'openers.dart';
+import 'silence_policy.dart';
 import 'timings.dart';
 
 class CallController extends StateNotifier<CallState> {
@@ -40,6 +41,8 @@ class CallController extends StateNotifier<CallState> {
   final Duration? gapSinceLast;
 
   Timer? _countdown;
+  Timer? _silenceTimer;
+  Duration _silenceElapsed = Duration.zero;
   DateTime? _callStartedAt;
 
   Duration _computeElapsed() {
@@ -73,15 +76,14 @@ class CallController extends StateNotifier<CallState> {
       case (AiSpeaking(:final history), TtsComplete() || TtsErrored()):
         await audio.configureForStt();
         await stt.startListening();
-        state = Listening(
-          firstTurn: !history.any((m) => m.role == 'user'),
+        _enterListening(
           history: history,
-          elapsed: _computeElapsed(),
           crisisMode: s.crisisMode,
           soften1Used: s.soften1Used,
           soften2Used: s.soften2Used,
         );
       case (Listening() || Transcribing(), SttPartial(:final text)):
+        _cancelSilenceTimer();
         state = Transcribing(
           partial: text,
           history: s.history,
@@ -91,13 +93,12 @@ class CallController extends StateNotifier<CallState> {
           soften2Used: s.soften2Used,
         );
       case (Listening() || Transcribing(), SttFinal(:final text)):
+        _cancelSilenceTimer();
         await stt.stopListening();
         final trimmed = text.trim();
         if (trimmed.isEmpty) {
-          state = Listening(
-            firstTurn: !s.history.any((m) => m.role == 'user'),
+          _enterListening(
             history: s.history,
-            elapsed: _computeElapsed(),
             crisisMode: s.crisisMode,
             soften1Used: s.soften1Used,
             soften2Used: s.soften2Used,
@@ -116,10 +117,8 @@ class CallController extends StateNotifier<CallState> {
         );
         unawaited(_askLlm());
       case (Listening() || Transcribing(), SttEmpty()):
-        state = Listening(
-          firstTurn: !s.history.any((m) => m.role == 'user'),
+        _enterListening(
           history: s.history,
-          elapsed: _computeElapsed(),
           crisisMode: s.crisisMode,
           soften1Used: s.soften1Used,
           soften2Used: s.soften2Used,
@@ -128,6 +127,92 @@ class CallController extends StateNotifier<CallState> {
         await _applyLlmAction(error);
       default:
         break;
+    }
+  }
+
+  void _enterListening({
+    required List<Message> history,
+    required bool crisisMode,
+    required bool soften1Used,
+    required bool soften2Used,
+  }) {
+    state = Listening(
+      firstTurn: !history.any((m) => m.role == 'user'),
+      history: history,
+      elapsed: _computeElapsed(),
+      crisisMode: crisisMode,
+      soften1Used: soften1Used,
+      soften2Used: soften2Used,
+    );
+    _startSilenceTimer();
+  }
+
+  void _startSilenceTimer() {
+    _silenceTimer?.cancel();
+    _silenceElapsed = Duration.zero;
+    _silenceTimer = Timer.periodic(silenceTick, (_) {
+      final s = state;
+      if (s is! Listening) {
+        _cancelSilenceTimer();
+        return;
+      }
+      _silenceElapsed += silenceTick;
+      final decision = decideSilence(
+        elapsedSilence: _silenceElapsed,
+        firstTurn: s.firstTurn,
+        soften1Used: s.soften1Used,
+        soften2Used: s.soften2Used,
+      );
+      if (decision == SilenceDecision.keepListening) return;
+      unawaited(_handleSilenceDecision(decision));
+    });
+  }
+
+  void _cancelSilenceTimer() {
+    _silenceTimer?.cancel();
+    _silenceTimer = null;
+    _silenceElapsed = Duration.zero;
+  }
+
+  Future<void> _handleSilenceDecision(SilenceDecision decision) async {
+    final s = state;
+    if (s is! Listening) return;
+    _cancelSilenceTimer();
+    await stt.cancel();
+    switch (decision) {
+      case SilenceDecision.keepListening:
+        return;
+      case SilenceDecision.softenPrompt1:
+        state = AiSpeaking(
+          text: softenPrompt1Text,
+          history: s.history,
+          elapsed: _computeElapsed(),
+          crisisMode: s.crisisMode,
+          soften1Used: true,
+          soften2Used: s.soften2Used,
+        );
+        await audio.configureForTts();
+        await tts.speak(softenPrompt1Text);
+      case SilenceDecision.softenPrompt2:
+        state = AiSpeaking(
+          text: softenPrompt2Text,
+          history: s.history,
+          elapsed: _computeElapsed(),
+          crisisMode: s.crisisMode,
+          soften1Used: s.soften1Used,
+          soften2Used: true,
+        );
+        await audio.configureForTts();
+        await tts.speak(softenPrompt2Text);
+      case SilenceDecision.proposeEnd:
+        state = ConfirmingEnd(
+          before: s,
+          history: s.history,
+          elapsed: _computeElapsed(),
+          crisisMode: s.crisisMode,
+          soften1Used: s.soften1Used,
+          soften2Used: s.soften2Used,
+        );
     }
   }
 
@@ -182,10 +267,8 @@ class CallController extends StateNotifier<CallState> {
         }
         await _askLlm();
       case LlmActionKind.dropToListening:
-        state = Listening(
-          firstTurn: false,
+        _enterListening(
           history: s2.history,
-          elapsed: _computeElapsed(),
           crisisMode: s2.crisisMode,
           soften1Used: s2.soften1Used,
           soften2Used: s2.soften2Used,
@@ -200,6 +283,7 @@ class CallController extends StateNotifier<CallState> {
   @override
   void dispose() {
     _countdown?.cancel();
+    _silenceTimer?.cancel();
     super.dispose();
   }
 }

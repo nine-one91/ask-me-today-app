@@ -171,4 +171,117 @@ void main() {
       expect(c.state, isA<Listening>());
     });
   });
+
+  test('Listening firstTurn=true면 6s에서 softenPrompt1 (4s에는 아직)', () {
+    fakeAsync((async) {
+      final tts = FakeTts();
+      final c = build(tts: tts);
+      _bootToListening(async, c);
+      expect((c.state as Listening).firstTurn, true);
+
+      async.elapse(const Duration(seconds: 4));
+      async.flushMicrotasks();
+      expect(c.state, isA<Listening>());
+
+      async.elapse(const Duration(seconds: 2));
+      async.flushMicrotasks();
+
+      expect(c.state, isA<AiSpeaking>());
+      expect((c.state as AiSpeaking).soften1Used, true);
+      expect(tts.spokenTexts.last, contains('천천히'));
+    });
+  });
+
+  test('Listening firstTurn=false면 4s에서 softenPrompt1', () {
+    fakeAsync((async) {
+      final tts = FakeTts();
+      final c = build(tts: tts);
+      _bootToListening(async, c);
+
+      // 사용자 발화 1회로 firstTurn=false 만들기
+      c.handle(const SttFinal('한마디.'));
+      async.flushMicrotasks();
+      expect(c.state, isA<AiSpeaking>());
+      c.handle(const TtsComplete());
+      async.flushMicrotasks();
+      expect(c.state, isA<Listening>());
+      expect((c.state as Listening).firstTurn, false);
+
+      async.elapse(silenceSoften1);
+      async.flushMicrotasks();
+
+      expect(c.state, isA<AiSpeaking>());
+      expect((c.state as AiSpeaking).soften1Used, true);
+    });
+  });
+
+  test('softenPrompt1 이후 8s 무음 → softenPrompt2', () {
+    fakeAsync((async) {
+      final tts = FakeTts();
+      final c = build(tts: tts);
+      _bootToListening(async, c);
+
+      async.elapse(silenceSoften1FirstTurn);
+      async.flushMicrotasks();
+      expect(c.state, isA<AiSpeaking>());
+      expect((c.state as AiSpeaking).soften1Used, true);
+
+      c.handle(const TtsComplete());
+      async.flushMicrotasks();
+      expect((c.state as Listening).soften1Used, true);
+
+      async.elapse(silenceSoften2);
+      async.flushMicrotasks();
+
+      expect(c.state, isA<AiSpeaking>());
+      expect((c.state as AiSpeaking).soften2Used, true);
+      expect(tts.spokenTexts.last, contains('준비'));
+    });
+  });
+
+  test('두 번 soften 후 15s 무음 → ConfirmingEnd', () {
+    fakeAsync((async) {
+      final c = build();
+      _bootToListening(async, c);
+
+      async.elapse(silenceSoften1FirstTurn);
+      async.flushMicrotasks();
+      c.handle(const TtsComplete());
+      async.flushMicrotasks();
+
+      async.elapse(silenceSoften2);
+      async.flushMicrotasks();
+      c.handle(const TtsComplete());
+      async.flushMicrotasks();
+
+      async.elapse(silenceEndProposal);
+      async.flushMicrotasks();
+
+      expect(c.state, isA<ConfirmingEnd>());
+    });
+  });
+
+  test('SttPartial이 들어오면 침묵 타이머 리셋', () {
+    fakeAsync((async) {
+      final c = build();
+      _bootToListening(async, c);
+
+      // firstTurn=false 만들기
+      c.handle(const SttFinal('테스트.'));
+      async.flushMicrotasks();
+      c.handle(const TtsComplete());
+      async.flushMicrotasks();
+      expect((c.state as Listening).firstTurn, false);
+
+      // 3s 무음 진행
+      async.elapse(const Duration(seconds: 3));
+      async.flushMicrotasks();
+      expect(c.state, isA<Listening>());
+
+      // partial로 타이머 리셋 → Transcribing
+      c.handle(const SttPartial('다시'));
+      async.flushMicrotasks();
+      expect(c.state, isA<Transcribing>());
+    });
+  });
 }
