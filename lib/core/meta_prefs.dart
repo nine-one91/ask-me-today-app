@@ -17,17 +17,18 @@ class MetaPrefs {
   static const _kErrorBuzzDate = 'errorBuzzDate';
   static const _kErrorBuzzCount = 'errorBuzzCount';
 
-  Set<String> get _coachmarks {
+  bool hasSeenCoachmark(String key) {
     final raw = _box.get(_kCoachmarks);
-    if (raw is List) return raw.cast<String>().toSet();
-    return <String>{};
+    if (raw is List) return raw.cast<String>().contains(key);
+    return false;
   }
 
-  bool hasSeenCoachmark(String key) => _coachmarks.contains(key);
-
   Future<void> markCoachmarkSeen(String key) async {
-    final next = _coachmarks..add(key);
-    await _box.put(_kCoachmarks, next.toList());
+    final raw = _box.get(_kCoachmarks);
+    final list = raw is List ? raw.cast<String>().toList() : <String>[];
+    if (list.contains(key)) return;
+    list.add(key);
+    await _box.put(_kCoachmarks, list);
   }
 
   String? get lastOpener => _box.get(_kLastOpener) as String?;
@@ -60,10 +61,12 @@ class MetaPrefs {
 
   Future<void> recordErrorBuzz(DateTime now) async {
     final ymd = _ymd(now);
-    final date = _box.get(_kErrorBuzzDate) as String?;
-    final prevCount = (_box.get(_kErrorBuzzCount) as int?) ?? 0;
-    final count = (date == ymd) ? prevCount : 0;
+    final storedDate = _box.get(_kErrorBuzzDate) as String?;
+    final prevCount = (storedDate == ymd)
+        ? ((_box.get(_kErrorBuzzCount) as int?) ?? 0)
+        : 0;
+    // count first, date second: torn write leaves old date with new count → canBuzzError treats as new day (safer)
+    await _box.put(_kErrorBuzzCount, prevCount + 1);
     await _box.put(_kErrorBuzzDate, ymd);
-    await _box.put(_kErrorBuzzCount, count + 1);
   }
 }
