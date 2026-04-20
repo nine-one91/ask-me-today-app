@@ -140,6 +140,26 @@ class CallController extends StateNotifier<CallState> {
         _countdown?.cancel();
         _countdown = null;
         state = const Idle();
+      case (ConfirmingEnd(:final before), UserContinue()):
+        if (before is Listening) {
+          _enterListening(
+            history: before.history,
+            crisisMode: before.crisisMode,
+            soften1Used: before.soften1Used,
+            soften2Used: before.soften2Used,
+          );
+          await audio.configureForStt();
+          await stt.startListening();
+        } else {
+          state = before;
+        }
+      case (ConfirmingEnd(), UserConfirmEnd()):
+        state = Summarizing(
+          history: s.history,
+          elapsed: _computeElapsed(),
+          crisisMode: s.crisisMode,
+        );
+        unawaited(_runSummary());
       default:
         break;
     }

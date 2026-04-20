@@ -538,4 +538,43 @@ void main() {
       expect(c.state, isA<Idle>());
     });
   });
+
+  test('ConfirmingEnd에서 UserContinue → 이전 Listening으로 복귀', () {
+    fakeAsync((async) {
+      final clock = _Clock(DateTime(2026, 4, 20, 21, 45));
+      final stt = FakeStt();
+      final c = build(now: clock.now, stt: stt);
+      _bootToListening(async, c);
+      clock.advance(const Duration(seconds: 15));
+
+      c.handle(const UserEnd());
+      async.flushMicrotasks();
+      expect(c.state, isA<ConfirmingEnd>());
+
+      stt.calls.clear();
+      c.handle(const UserContinue());
+      async.flushMicrotasks();
+
+      expect(c.state, isA<Listening>());
+      expect(stt.calls, contains('start'));
+    });
+  });
+
+  test('ConfirmingEnd에서 UserConfirmEnd → Summarizing (turns<2이면 Done)', () {
+    fakeAsync((async) {
+      final clock = _Clock(DateTime(2026, 4, 20, 21, 45));
+      final c = build(now: clock.now);
+      _bootToListening(async, c);
+      clock.advance(const Duration(seconds: 15));
+
+      c.handle(const UserEnd());
+      async.flushMicrotasks();
+      expect(c.state, isA<ConfirmingEnd>());
+
+      c.handle(const UserConfirmEnd());
+      async.flushMicrotasks();
+
+      expect(c.state, anyOf(isA<Summarizing>(), isA<Done>()));
+    });
+  });
 }
