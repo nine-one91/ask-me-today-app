@@ -760,4 +760,49 @@ void main() {
       expect((c.state as Done).draft, isNull);
     });
   });
+
+  test('SttFinal(위기 키워드) → Paused(crisis) + 고정 안내 TTS', () {
+    fakeAsync((async) {
+      final tts = FakeTts();
+      final c = build(tts: tts);
+      _bootToListening(async, c);
+
+      c.handle(const SttFinal('그냥 죽고 싶어'));
+      async.flushMicrotasks();
+
+      expect(c.state, isA<Paused>());
+      expect((c.state as Paused).reason, PauseReason.crisis);
+      expect((c.state as Paused).crisisMode, true);
+      expect(tts.spokenTexts.last, contains('전문 상담'));
+    });
+  });
+
+  test('Paused(crisis) + TtsComplete → Listening(crisisMode=true)', () {
+    fakeAsync((async) {
+      final c = build();
+      _bootToListening(async, c);
+      c.handle(const SttFinal('자해하고 싶다'));
+      async.flushMicrotasks();
+      expect(c.state, isA<Paused>());
+
+      c.handle(const TtsComplete());
+      async.flushMicrotasks();
+
+      expect(c.state, isA<Listening>());
+      expect((c.state as Listening).crisisMode, true);
+    });
+  });
+
+  test('CrisisDetected 이벤트 직접 디스패치 — Listening → Paused(crisis)', () {
+    fakeAsync((async) {
+      final c = build();
+      _bootToListening(async, c);
+
+      c.handle(const CrisisDetected());
+      async.flushMicrotasks();
+
+      expect(c.state, isA<Paused>());
+      expect((c.state as Paused).reason, PauseReason.crisis);
+    });
+  });
 }

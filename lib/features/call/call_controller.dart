@@ -16,6 +16,7 @@ import '../../services/stt_service.dart';
 import '../../services/tts_service.dart';
 import 'call_event.dart';
 import 'call_state.dart';
+import 'crisis_filter.dart';
 import 'error_policy.dart';
 import 'llm_port.dart';
 import 'openers.dart';
@@ -99,6 +100,10 @@ class CallController extends StateNotifier<CallState> {
         _cancelSilenceTimer();
         await stt.stopListening();
         final trimmed = text.trim();
+        if (trimmed.isNotEmpty && detectCrisis(trimmed)) {
+          await handle(const CrisisDetected());
+          return;
+        }
         if (trimmed.isEmpty) {
           _enterListening(
             history: s.history,
@@ -237,6 +242,45 @@ class CallController extends StateNotifier<CallState> {
         }
       case (Paused(), UserDiscard()):
         state = Done(history: s.history);
+      case (Listening() || Transcribing(), CrisisDetected()):
+        _cancelSilenceTimer();
+        await stt.cancel();
+        final elapsed = _computeElapsed();
+        final resume = Listening(
+          firstTurn: false,
+          history: s.history,
+          elapsed: elapsed,
+          crisisMode: true,
+          soften1Used: s.soften1Used,
+          soften2Used: s.soften2Used,
+        );
+        state = Paused(
+          before: resume,
+          reason: PauseReason.crisis,
+          history: s.history,
+          elapsed: elapsed,
+          crisisMode: true,
+          soften1Used: s.soften1Used,
+          soften2Used: s.soften2Used,
+        );
+        await audio.configureForTts();
+        await tts.speak(crisisAnnouncement);
+      case (
+          Paused(reason: PauseReason.crisis, :final before),
+          TtsComplete(),
+        ):
+        if (before is Listening) {
+          _enterListening(
+            history: before.history,
+            crisisMode: before.crisisMode,
+            soften1Used: before.soften1Used,
+            soften2Used: before.soften2Used,
+          );
+          await audio.configureForStt();
+          await stt.startListening();
+        } else {
+          state = before;
+        }
       default:
         break;
     }
