@@ -1,4 +1,4 @@
-// 앱 진입. Env·Hive 초기화, Repository 부트, ProviderScope 장착까지만 수행한다.
+// 앱 진입. Env·Hive 초기화, 서비스(STT/TTS/AudioSession) 부트, ProviderScope 장착까지만.
 // UI 트리는 app.dart에서 조립한다.
 
 import 'package:flutter/material.dart';
@@ -13,6 +13,9 @@ import 'data/hive_boxes.dart';
 import 'data/models/retrospect.dart';
 import 'data/models/turn.dart';
 import 'data/repositories/retrospect_repository.dart';
+import 'services/audio_session_service_impl.dart';
+import 'services/stt_service_impl.dart';
+import 'services/tts_service_impl.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -38,10 +41,19 @@ Future<void> main() async {
   await repo.init();
   await repo.migrateIfNeeded();
 
+  final stt = SttServiceImpl();
+  await stt.initialize();
+  final tts = TtsServiceImpl();
+  await tts.initialize();
+  final audio = await AudioSessionServiceImpl.create();
+
   runApp(
     ProviderScope(
       overrides: [
         retrospectRepositoryProvider.overrideWithValue(repo),
+        sttServiceProvider.overrideWithValue(stt),
+        ttsServiceProvider.overrideWithValue(tts),
+        audioSessionServiceProvider.overrideWithValue(audio),
       ],
       child: const AskMeTodayApp(),
     ),

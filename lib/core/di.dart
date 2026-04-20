@@ -1,12 +1,22 @@
-// Phase 0+1 시점에 필요한 Provider만 모은다.
-// 상태 머신·서비스 래퍼(STT/TTS/AudioSession/Connectivity/Permission)는 Phase 2에서 추가.
+// Phase 0+1+2c 시점 Provider 모음.
+// STT/TTS/AudioSession은 비동기 initialize가 필요하므로 main()에서 override한다.
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 
 import '../data/models/retrospect.dart';
 import '../data/repositories/retrospect_repository.dart';
+import '../features/call/llm_port.dart';
+import '../services/audio_session_service.dart';
+import '../services/connectivity_service.dart';
+import '../services/connectivity_service_impl.dart';
 import '../services/llm_service.dart';
+import '../services/permission_service.dart';
+import '../services/permission_service_impl.dart';
+import '../services/stt_service.dart';
+import '../services/tts_service.dart';
+import '../services/wakelock_controller.dart';
+import '../services/wakelock_controller_impl.dart';
 import 'env.dart';
 import 'logger.dart';
 
@@ -28,10 +38,38 @@ final llmServiceProvider = Provider<LlmService>((ref) {
   );
 });
 
+final llmPortProvider = Provider<LlmPort>((ref) {
+  return LlmServiceAdapter(ref.watch(llmServiceProvider));
+});
+
 final retrospectRepositoryProvider = Provider<RetrospectRepository>((ref) {
   throw UnimplementedError('override with initialized repo in main()');
 });
 
 final retrospectsProvider = StreamProvider<List<Retrospect>>((ref) {
   return ref.watch(retrospectRepositoryProvider).watchAll();
+});
+
+final sttServiceProvider = Provider<SttService>((_) {
+  throw UnimplementedError('override in main()');
+});
+
+final ttsServiceProvider = Provider<TtsService>((_) {
+  throw UnimplementedError('override in main()');
+});
+
+final audioSessionServiceProvider = Provider<AudioSessionService>((_) {
+  throw UnimplementedError('override in main()');
+});
+
+final connectivityServiceProvider = Provider<ConnectivityService>((ref) {
+  return ConnectivityServiceImpl();
+});
+
+final permissionServiceProvider = Provider<PermissionService>((ref) {
+  return PermissionServiceImpl();
+});
+
+final wakelockControllerProvider = Provider<WakelockController>((ref) {
+  return WakelockPlusController();
 });
