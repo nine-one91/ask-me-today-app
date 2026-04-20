@@ -261,6 +261,139 @@ void main() {
     });
   });
 
+  test('Thinking + Timeout 1회 → 재시도 성공 → AiSpeaking', () {
+    fakeAsync((async) {
+      int n = 0;
+      final llm = FakeLlmPort()
+        ..onReply = (_, __, ___) async {
+          n++;
+          if (n == 1) return const Err<String, LlmError>(LlmTimeout());
+          return const Ok<String, LlmError>('응, 말해줘.');
+        };
+      final c = build(llm: llm);
+      _bootToListening(async, c);
+
+      c.handle(const SttFinal('한 번 말해봐.'));
+      async.flushMicrotasks();
+      expect(c.state, isA<Thinking>());
+      expect((c.state as Thinking).retryCount, 1);
+
+      async.elapse(llmBackoffBase);
+      async.flushMicrotasks();
+
+      expect(c.state, isA<AiSpeaking>());
+      expect(n, 2);
+    });
+  });
+
+  test('Timeout 2회 실패 → Listening drop', () {
+    fakeAsync((async) {
+      final llm = FakeLlmPort()
+        ..onReply =
+            (_, __, ___) async => const Err<String, LlmError>(LlmTimeout());
+      final c = build(llm: llm);
+      _bootToListening(async, c);
+
+      c.handle(const SttFinal('이건 실패해야 해.'));
+      async.flushMicrotasks();
+      // 1차 실패 → retry로 재시도 (backoff 500ms)
+      async.elapse(llmBackoffBase);
+      async.flushMicrotasks();
+      // 2차 실패 → retry (backoff 1s)
+      async.elapse(const Duration(seconds: 1));
+      async.flushMicrotasks();
+      // 3차 실패 → dropToListening
+
+      expect(c.state, isA<Listening>());
+    });
+  });
+
+  test('429 RateLimited(3s)은 retryAfter만큼 대기 후 재시도', () {
+    fakeAsync((async) {
+      int n = 0;
+      final llm = FakeLlmPort()
+        ..onReply = (_, __, ___) async {
+          n++;
+          if (n == 1) {
+            return const Err<String, LlmError>(
+              LlmRateLimited(Duration(seconds: 3)),
+            );
+          }
+          return const Ok<String, LlmError>('ok');
+        };
+      final c = build(llm: llm);
+      _bootToListening(async, c);
+
+      c.handle(const SttFinal('응답해줘.'));
+      async.flushMicrotasks();
+
+      async.elapse(const Duration(seconds: 2));
+      async.flushMicrotasks();
+      expect(c.state, isA<Thinking>());
+
+      async.elapse(const Duration(seconds: 1));
+      async.flushMicrotasks();
+
+      expect(c.state, isA<AiSpeaking>());
+      expect(n, 2);
+    });
+  });
+
+  test('429 2회 연속 → 첫 번째 retry 후 drop', () {
+    fakeAsync((async) {
+      final llm = FakeLlmPort()
+        ..onReply = (_, __, ___) async => const Err<String, LlmError>(
+              LlmRateLimited(Duration(seconds: 1)),
+            );
+      final c = build(llm: llm);
+      _bootToListening(async, c);
+
+      c.handle(const SttFinal('얘기해.'));
+      async.flushMicrotasks();
+
+      async.elapse(const Duration(seconds: 1));
+      async.flushMicrotasks();
+
+      expect(c.state, isA<Listening>());
+    });
+  });
+
+  test('5xx 2회 실패 → Listening drop', () {
+    fakeAsync((async) {
+      final llm = FakeLlmPort()
+        ..onReply = (_, __, ___) async =>
+            const Err<String, LlmError>(LlmServerError(503));
+      final c = build(llm: llm);
+      _bootToListening(async, c);
+
+      c.handle(const SttFinal('x'));
+      async.flushMicrotasks();
+      async.elapse(llmBackoffBase);
+      async.flushMicrotasks();
+      async.elapse(const Duration(seconds: 1));
+      async.flushMicrotasks();
+
+      expect(c.state, isA<Listening>());
+    });
+  });
+
+  test('BadResponse 1회 재시도 후 실패 → Listening drop', () {
+    fakeAsync((async) {
+      final llm = FakeLlmPort()
+        ..onReply = (_, __, ___) async =>
+            const Err<String, LlmError>(LlmBadResponse('bad'));
+      final c = build(llm: llm);
+      _bootToListening(async, c);
+
+      c.handle(const SttFinal('x'));
+      async.flushMicrotasks();
+      // 1차 실패 → retry (delay 0)
+      async.flushMicrotasks();
+      // 2차 실패 → drop
+      expect(c.state, isA<Listening>());
+    });
+  });
+
   test('SttPartial이 들어오면 침묵 타이머 리셋', () {
     fakeAsync((async) {
       final c = build();
