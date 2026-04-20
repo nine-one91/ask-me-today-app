@@ -135,6 +135,16 @@ class CallController extends StateNotifier<CallState> {
           soften1Used: s.soften1Used,
           soften2Used: s.soften2Used,
         );
+      case (Listening() || Transcribing(), SttErrored()):
+        _cancelSilenceTimer();
+        await stt.cancel();
+        _enterListening(
+          history: s.history,
+          crisisMode: s.crisisMode,
+          soften1Used: s.soften1Used,
+          soften2Used: s.soften2Used,
+        );
+        await stt.startListening();
       case (Thinking(), LlmFailed(:final error)):
         await _applyLlmAction(error);
       case (

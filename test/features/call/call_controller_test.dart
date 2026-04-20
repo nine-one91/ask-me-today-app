@@ -7,6 +7,7 @@ import 'package:ask_me_today/features/call/call_event.dart';
 import 'package:ask_me_today/features/call/call_state.dart';
 import 'package:ask_me_today/features/call/timings.dart';
 import 'package:ask_me_today/services/llm_service.dart' show Summary;
+import 'package:ask_me_today/services/stt_service.dart';
 import 'package:ask_me_today/services/tts_service.dart';
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -68,7 +69,7 @@ void main() {
   });
 
   // Test helper: drive Idle → AiSpeaking(opener) synchronously under fakeAsync.
-  void _bootToAiSpeaking(FakeAsync async, CallController c) {
+  void bootToAiSpeaking(FakeAsync async, CallController c) {
     c.handle(const StartCall());
     async.elapse(countdownTick * 5);
     async.flushMicrotasks();
@@ -79,7 +80,7 @@ void main() {
       final stt = FakeStt();
       final audio = FakeAudioSession();
       final c = build(stt: stt, audio: audio);
-      _bootToAiSpeaking(async, c);
+      bootToAiSpeaking(async, c);
       expect(c.state, isA<AiSpeaking>());
 
       c.handle(const TtsComplete());
@@ -96,7 +97,7 @@ void main() {
     fakeAsync((async) {
       final stt = FakeStt();
       final c = build(stt: stt);
-      _bootToAiSpeaking(async, c);
+      bootToAiSpeaking(async, c);
 
       c.handle(const TtsErrored(TtsEvent(kind: TtsEventKind.error)));
       async.flushMicrotasks();
@@ -106,8 +107,8 @@ void main() {
     });
   });
 
-  void _bootToListening(FakeAsync async, CallController c) {
-    _bootToAiSpeaking(async, c);
+  void bootToListening(FakeAsync async, CallController c) {
+    bootToAiSpeaking(async, c);
     c.handle(const TtsComplete());
     async.flushMicrotasks();
   }
@@ -115,7 +116,7 @@ void main() {
   test('Listening.SttPartial → Transcribing', () {
     fakeAsync((async) {
       final c = build();
-      _bootToListening(async, c);
+      bootToListening(async, c);
 
       c.handle(const SttPartial('오늘'));
       async.flushMicrotasks();
@@ -135,7 +136,7 @@ void main() {
         ..onReply = (_, __, ___) async =>
             const Ok<String, LlmError>('좋아, 그래서 어떤 기분이었어?');
       final c = build(tts: tts, llm: llm);
-      _bootToListening(async, c);
+      bootToListening(async, c);
 
       c.handle(const SttFinal('오늘 회의가 잘 됐어.'));
       async.flushMicrotasks();
@@ -153,7 +154,7 @@ void main() {
     fakeAsync((async) {
       final stt = FakeStt();
       final c = build(stt: stt);
-      _bootToListening(async, c);
+      bootToListening(async, c);
       stt.calls.clear();
 
       c.handle(const SttFinal('   '));
@@ -168,7 +169,7 @@ void main() {
   test('Listening.SttEmpty → Listening 유지', () {
     fakeAsync((async) {
       final c = build();
-      _bootToListening(async, c);
+      bootToListening(async, c);
 
       c.handle(const SttEmpty());
       async.flushMicrotasks();
@@ -181,7 +182,7 @@ void main() {
     fakeAsync((async) {
       final tts = FakeTts();
       final c = build(tts: tts);
-      _bootToListening(async, c);
+      bootToListening(async, c);
       expect((c.state as Listening).firstTurn, true);
 
       async.elapse(const Duration(seconds: 4));
@@ -201,7 +202,7 @@ void main() {
     fakeAsync((async) {
       final tts = FakeTts();
       final c = build(tts: tts);
-      _bootToListening(async, c);
+      bootToListening(async, c);
 
       // 사용자 발화 1회로 firstTurn=false 만들기
       c.handle(const SttFinal('한마디.'));
@@ -224,7 +225,7 @@ void main() {
     fakeAsync((async) {
       final tts = FakeTts();
       final c = build(tts: tts);
-      _bootToListening(async, c);
+      bootToListening(async, c);
 
       async.elapse(silenceSoften1FirstTurn);
       async.flushMicrotasks();
@@ -247,7 +248,7 @@ void main() {
   test('두 번 soften 후 15s 무음 → ConfirmingEnd', () {
     fakeAsync((async) {
       final c = build();
-      _bootToListening(async, c);
+      bootToListening(async, c);
 
       async.elapse(silenceSoften1FirstTurn);
       async.flushMicrotasks();
@@ -276,7 +277,7 @@ void main() {
           return const Ok<String, LlmError>('응, 말해줘.');
         };
       final c = build(llm: llm);
-      _bootToListening(async, c);
+      bootToListening(async, c);
 
       c.handle(const SttFinal('한 번 말해봐.'));
       async.flushMicrotasks();
@@ -297,7 +298,7 @@ void main() {
         ..onReply =
             (_, __, ___) async => const Err<String, LlmError>(LlmTimeout());
       final c = build(llm: llm);
-      _bootToListening(async, c);
+      bootToListening(async, c);
 
       c.handle(const SttFinal('이건 실패해야 해.'));
       async.flushMicrotasks();
@@ -327,7 +328,7 @@ void main() {
           return const Ok<String, LlmError>('ok');
         };
       final c = build(llm: llm);
-      _bootToListening(async, c);
+      bootToListening(async, c);
 
       c.handle(const SttFinal('응답해줘.'));
       async.flushMicrotasks();
@@ -351,7 +352,7 @@ void main() {
               LlmRateLimited(Duration(seconds: 1)),
             );
       final c = build(llm: llm);
-      _bootToListening(async, c);
+      bootToListening(async, c);
 
       c.handle(const SttFinal('얘기해.'));
       async.flushMicrotasks();
@@ -369,7 +370,7 @@ void main() {
         ..onReply = (_, __, ___) async =>
             const Err<String, LlmError>(LlmServerError(503));
       final c = build(llm: llm);
-      _bootToListening(async, c);
+      bootToListening(async, c);
 
       c.handle(const SttFinal('x'));
       async.flushMicrotasks();
@@ -388,7 +389,7 @@ void main() {
         ..onReply = (_, __, ___) async =>
             const Err<String, LlmError>(LlmUnauthorized());
       final c = build(llm: llm);
-      _bootToListening(async, c);
+      bootToListening(async, c);
 
       c.handle(const SttFinal('x'));
       async.flushMicrotasks();
@@ -404,7 +405,7 @@ void main() {
         ..onReply = (_, __, ___) async =>
             const Err<String, LlmError>(LlmNetwork());
       final c = build(llm: llm);
-      _bootToListening(async, c);
+      bootToListening(async, c);
 
       c.handle(const SttFinal('x'));
       async.flushMicrotasks();
@@ -419,7 +420,7 @@ void main() {
         ..onReply = (_, __, ___) async =>
             const Err<String, LlmError>(LlmBadResponse('bad'));
       final c = build(llm: llm);
-      _bootToListening(async, c);
+      bootToListening(async, c);
 
       c.handle(const SttFinal('x'));
       async.flushMicrotasks();
@@ -433,7 +434,7 @@ void main() {
   test('SttPartial이 들어오면 침묵 타이머 리셋', () {
     fakeAsync((async) {
       final c = build();
-      _bootToListening(async, c);
+      bootToListening(async, c);
 
       // firstTurn=false 만들기
       c.handle(const SttFinal('테스트.'));
@@ -460,7 +461,7 @@ void main() {
       final tts = FakeTts();
       final stt = FakeStt();
       final c = build(now: clock.now, tts: tts, stt: stt);
-      _bootToListening(async, c);
+      bootToListening(async, c);
       // elapsed is 0 at this point — bootToListening doesn't advance clock
       clock.advance(const Duration(seconds: 20));
 
@@ -477,7 +478,7 @@ void main() {
     fakeAsync((async) {
       final clock = _Clock(DateTime(2026, 4, 20, 21, 45));
       final c = build(now: clock.now);
-      _bootToListening(async, c);
+      bootToListening(async, c);
       clock.advance(const Duration(seconds: 45));
 
       c.handle(const UserEnd());
@@ -492,7 +493,7 @@ void main() {
       final clock = _Clock(DateTime(2026, 4, 20, 21, 45));
       final tts = FakeTts();
       final c = build(now: clock.now, tts: tts);
-      _bootToAiSpeaking(async, c);
+      bootToAiSpeaking(async, c);
       clock.advance(const Duration(seconds: 10));
 
       final spokenBefore = tts.spokenTexts.length;
@@ -516,7 +517,7 @@ void main() {
           return completer.future;
         };
       final c = build(now: clock.now, llm: llm);
-      _bootToListening(async, c);
+      bootToListening(async, c);
       c.handle(const SttFinal('생각 중일 때 종료.'));
       async.flushMicrotasks();
       expect(c.state, isA<Thinking>());
@@ -547,7 +548,7 @@ void main() {
       final clock = _Clock(DateTime(2026, 4, 20, 21, 45));
       final stt = FakeStt();
       final c = build(now: clock.now, stt: stt);
-      _bootToListening(async, c);
+      bootToListening(async, c);
       clock.advance(const Duration(seconds: 15));
 
       c.handle(const UserEnd());
@@ -567,7 +568,7 @@ void main() {
     fakeAsync((async) {
       final clock = _Clock(DateTime(2026, 4, 20, 21, 45));
       final c = build(now: clock.now);
-      _bootToListening(async, c);
+      bootToListening(async, c);
       clock.advance(const Duration(seconds: 15));
 
       c.handle(const UserEnd());
@@ -582,7 +583,7 @@ void main() {
   });
 
   // user 2턴을 확보해 Summarizing 조건을 충족시키는 헬퍼
-  void _buildTwoUserTurns(FakeAsync async, CallController c) {
+  void buildTwoUserTurns(FakeAsync async, CallController c) {
     c.handle(const SttFinal('첫 번째 답.'));
     async.flushMicrotasks();
     c.handle(const TtsComplete());
@@ -597,8 +598,8 @@ void main() {
     fakeAsync((async) {
       final clock = _Clock(DateTime(2026, 4, 20, 21, 45));
       final c = build(now: clock.now);
-      _bootToListening(async, c);
-      _buildTwoUserTurns(async, c);
+      bootToListening(async, c);
+      buildTwoUserTurns(async, c);
 
       clock.advance(const Duration(seconds: 45));
       c.handle(const UserEnd());
@@ -621,8 +622,8 @@ void main() {
               LlmServerError(500),
             );
       final c = build(now: clock.now, llm: llm);
-      _bootToListening(async, c);
-      _buildTwoUserTurns(async, c);
+      bootToListening(async, c);
+      buildTwoUserTurns(async, c);
 
       clock.advance(const Duration(seconds: 45));
       c.handle(const UserEnd());
@@ -638,7 +639,7 @@ void main() {
       final clock = _Clock(DateTime(2026, 4, 20, 21, 45));
       final llm = FakeLlmPort();
       final c = build(now: clock.now, llm: llm);
-      _bootToListening(async, c);
+      bootToListening(async, c);
       // 사용자 턴 0개
 
       clock.advance(const Duration(seconds: 45));
@@ -655,7 +656,7 @@ void main() {
     fakeAsync((async) {
       final tts = FakeTts();
       final c = build(tts: tts);
-      _bootToAiSpeaking(async, c);
+      bootToAiSpeaking(async, c);
 
       c.handle(const InterruptionBegan());
       async.flushMicrotasks();
@@ -670,7 +671,7 @@ void main() {
   test('Paused(interruption) → InterruptionEnded → before 상태 복귀', () {
     fakeAsync((async) {
       final c = build();
-      _bootToListening(async, c);
+      bootToListening(async, c);
 
       c.handle(const InterruptionBegan());
       async.flushMicrotasks();
@@ -687,7 +688,7 @@ void main() {
     fakeAsync((async) {
       final clock = _Clock(DateTime(2026, 4, 20, 21, 45));
       final c = build(now: clock.now);
-      _bootToListening(async, c);
+      bootToListening(async, c);
 
       c.handle(const Backgrounded());
       async.flushMicrotasks();
@@ -703,7 +704,7 @@ void main() {
     fakeAsync((async) {
       final clock = _Clock(DateTime(2026, 4, 20, 21, 45));
       final c = build(now: clock.now);
-      _bootToListening(async, c);
+      bootToListening(async, c);
       c.handle(const Backgrounded());
       async.flushMicrotasks();
 
@@ -719,7 +720,7 @@ void main() {
     fakeAsync((async) {
       final clock = _Clock(DateTime(2026, 4, 20, 21, 45));
       final c = build(now: clock.now);
-      _bootToListening(async, c);
+      bootToListening(async, c);
       c.handle(const Backgrounded());
       async.flushMicrotasks();
 
@@ -735,7 +736,7 @@ void main() {
     fakeAsync((async) {
       final stt = FakeStt();
       final c = build(stt: stt);
-      _bootToListening(async, c);
+      bootToListening(async, c);
       c.handle(const Backgrounded());
       async.flushMicrotasks();
 
@@ -751,7 +752,7 @@ void main() {
   test('Paused + UserDiscard → Done(null)', () {
     fakeAsync((async) {
       final c = build();
-      _bootToListening(async, c);
+      bootToListening(async, c);
       c.handle(const Backgrounded());
       async.flushMicrotasks();
 
@@ -767,7 +768,7 @@ void main() {
     fakeAsync((async) {
       final tts = FakeTts();
       final c = build(tts: tts);
-      _bootToListening(async, c);
+      bootToListening(async, c);
 
       c.handle(const SttFinal('그냥 죽고 싶어'));
       async.flushMicrotasks();
@@ -782,7 +783,7 @@ void main() {
   test('Paused(crisis) + TtsComplete → Listening(crisisMode=true)', () {
     fakeAsync((async) {
       final c = build();
-      _bootToListening(async, c);
+      bootToListening(async, c);
       c.handle(const SttFinal('자해하고 싶다'));
       async.flushMicrotasks();
       expect(c.state, isA<Paused>());
@@ -798,7 +799,7 @@ void main() {
   test('CrisisDetected 이벤트 직접 디스패치 — Listening → Paused(crisis)', () {
     fakeAsync((async) {
       final c = build();
-      _bootToListening(async, c);
+      bootToListening(async, c);
 
       c.handle(const CrisisDetected());
       async.flushMicrotasks();
@@ -825,7 +826,7 @@ void main() {
     fakeAsync((async) {
       final wl = FakeWakelock();
       final c = build(wakelock: wl);
-      _bootToListening(async, c);
+      bootToListening(async, c);
       expect(wl.enabled, true);
 
       c.handle(const UserDiscard()); // Paused 없이는 discard 불가이므로 Backgrounded 먼저
@@ -849,13 +850,183 @@ void main() {
         ..onReply = (_, __, ___) async =>
             const Err<String, LlmError>(LlmUnauthorized());
       final c = build(wakelock: wl, llm: llm);
-      _bootToListening(async, c);
+      bootToListening(async, c);
 
       c.handle(const SttFinal('trigger 401'));
       async.flushMicrotasks();
 
       expect(c.state, isA<Fatal>());
       expect(wl.disableCount, greaterThanOrEqualTo(1));
+    });
+  });
+
+  test('Listening에서 SttErrored → Listening 유지 + stt.startListening', () {
+    fakeAsync((async) {
+      final stt = FakeStt();
+      final c = build(stt: stt);
+      bootToListening(async, c);
+      stt.calls.clear();
+
+      c.handle(const SttErrored(SttError(kind: SttErrorKind.unknown, message: 'x')));
+      async.flushMicrotasks();
+
+      expect(c.state, isA<Listening>());
+      expect(stt.calls, contains('start'));
+    });
+  });
+
+  test('AiSpeaking에서 UserEnd elapsed>=30s → Summarizing 진입', () {
+    fakeAsync((async) {
+      final clock = _Clock(DateTime(2026, 4, 20, 21, 45));
+      final c = build(now: clock.now);
+      bootToAiSpeaking(async, c);
+      clock.advance(const Duration(seconds: 45));
+
+      c.handle(const UserEnd());
+      async.flushMicrotasks();
+
+      expect(c.state, anyOf(isA<Summarizing>(), isA<Done>()));
+    });
+  });
+
+  test('closing mode: elapsed >= 150s면 llm.reply(closing=true)', () {
+    fakeAsync((async) {
+      final clock = _Clock(DateTime(2026, 4, 20, 21, 45));
+      final closingFlags = <bool>[];
+      final llm = FakeLlmPort()
+        ..onReply = (_, __, closing) async {
+          closingFlags.add(closing);
+          return const Ok<String, LlmError>('응.');
+        };
+      final c = build(now: clock.now, llm: llm);
+      bootToListening(async, c);
+
+      // 1st call: elapsed ~0 → closing=false
+      c.handle(const SttFinal('첫 번째.'));
+      async.flushMicrotasks();
+      c.handle(const TtsComplete());
+      async.flushMicrotasks();
+
+      clock.advance(closingModeAt + const Duration(seconds: 5));
+      c.handle(const SttFinal('두 번째.'));
+      async.flushMicrotasks();
+
+      expect(closingFlags, [false, true]);
+    });
+  });
+
+  test('연속 2턴: history에 user→assistant→user 누적', () {
+    fakeAsync((async) {
+      final llm = FakeLlmPort()
+        ..onReply = (_, __, ___) async => const Ok<String, LlmError>('응.');
+      final c = build(llm: llm);
+      bootToListening(async, c);
+
+      c.handle(const SttFinal('첫 답.'));
+      async.flushMicrotasks();
+      c.handle(const TtsComplete());
+      async.flushMicrotasks();
+      c.handle(const SttFinal('두 번째 답.'));
+      async.flushMicrotasks();
+
+      // 2번째 reply 호출 시 history: [user1, assistant1, user2]
+      expect(llm.replyHistories, hasLength(2));
+      expect(llm.replyHistories[1], hasLength(3));
+      expect(llm.replyHistories[1][0].role, 'user');
+      expect(llm.replyHistories[1][1].role, 'assistant');
+      expect(llm.replyHistories[1][2].role, 'user');
+    });
+  });
+
+  test('Done 상태에서는 StartCall 등 이벤트 무시', () {
+    fakeAsync((async) {
+      final c = build();
+      bootToListening(async, c);
+      c.handle(const Backgrounded());
+      async.flushMicrotasks();
+      c.handle(const UserDiscard());
+      async.flushMicrotasks();
+      expect(c.state, isA<Done>());
+
+      // Done 상태에서 다른 이벤트 무시
+      c.handle(const StartCall());
+      async.flushMicrotasks();
+      expect(c.state, isA<Done>());
+    });
+  });
+
+  test('Fatal 상태에서도 이벤트 무시', () {
+    fakeAsync((async) {
+      final llm = FakeLlmPort()
+        ..onReply = (_, __, ___) async =>
+            const Err<String, LlmError>(LlmUnauthorized());
+      final c = build(llm: llm);
+      bootToListening(async, c);
+      c.handle(const SttFinal('trig'));
+      async.flushMicrotasks();
+      expect(c.state, isA<Fatal>());
+
+      c.handle(const StartCall());
+      async.flushMicrotasks();
+      expect(c.state, isA<Fatal>());
+    });
+  });
+
+  test('Transcribing에서 SttFinal(non-empty) → Thinking', () {
+    fakeAsync((async) {
+      final llm = FakeLlmPort();
+      final c = build(llm: llm);
+      bootToListening(async, c);
+
+      c.handle(const SttPartial('오늘'));
+      async.flushMicrotasks();
+      expect(c.state, isA<Transcribing>());
+
+      c.handle(const SttFinal('오늘 뭐했어'));
+      async.flushMicrotasks();
+
+      expect(c.state, anyOf(isA<Thinking>(), isA<AiSpeaking>()));
+      expect(llm.replyHistories, isNotEmpty);
+    });
+  });
+
+  test('opener: 시간대별로 다른 질문 풀에서 선택', () {
+    fakeAsync((async) {
+      final tts = FakeTts();
+      final morning = build(
+        tts: tts,
+        now: () => DateTime(2026, 4, 20, 8, 0),
+      );
+
+      morning.handle(const StartCall());
+      async.elapse(countdownTick * 5);
+      async.flushMicrotasks();
+
+      expect(morning.state, isA<AiSpeaking>());
+      expect(
+        tts.spokenTexts.first,
+        anyOf(
+          contains('오늘 시작은'),
+          contains('어떤 기분으로 시작'),
+          contains('아침에 떠오른'),
+        ),
+      );
+    });
+  });
+
+  test('두 번째 TtsComplete 후 Listening은 firstTurn=false', () {
+    fakeAsync((async) {
+      final c = build();
+      bootToListening(async, c);
+      c.handle(const SttFinal('한번 더.'));
+      async.flushMicrotasks();
+      expect(c.state, isA<AiSpeaking>());
+
+      c.handle(const TtsComplete());
+      async.flushMicrotasks();
+
+      expect(c.state, isA<Listening>());
+      expect((c.state as Listening).firstTurn, false);
     });
   });
 }
