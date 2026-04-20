@@ -6,6 +6,7 @@ import 'package:ask_me_today/features/call/call_controller.dart';
 import 'package:ask_me_today/features/call/call_event.dart';
 import 'package:ask_me_today/features/call/call_state.dart';
 import 'package:ask_me_today/features/call/timings.dart';
+import 'package:ask_me_today/services/llm_service.dart' show Summary;
 import 'package:ask_me_today/services/tts_service.dart';
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -575,6 +576,76 @@ void main() {
       async.flushMicrotasks();
 
       expect(c.state, anyOf(isA<Summarizing>(), isA<Done>()));
+    });
+  });
+
+  // user 2턴을 확보해 Summarizing 조건을 충족시키는 헬퍼
+  void _buildTwoUserTurns(FakeAsync async, CallController c) {
+    c.handle(const SttFinal('첫 번째 답.'));
+    async.flushMicrotasks();
+    c.handle(const TtsComplete());
+    async.flushMicrotasks();
+    c.handle(const SttFinal('두 번째 답.'));
+    async.flushMicrotasks();
+    c.handle(const TtsComplete());
+    async.flushMicrotasks();
+  }
+
+  test('Summarizing → summaryOk → Done(draft=Retrospect)', () {
+    fakeAsync((async) {
+      final clock = _Clock(DateTime(2026, 4, 20, 21, 45));
+      final c = build(now: clock.now);
+      _bootToListening(async, c);
+      _buildTwoUserTurns(async, c);
+
+      clock.advance(const Duration(seconds: 45));
+      c.handle(const UserEnd());
+      async.flushMicrotasks();
+
+      expect(c.state, isA<Done>());
+      final draft = (c.state as Done).draft;
+      expect(draft, isNotNull);
+      expect(draft!.summary, '요약 샘플.');
+      expect(draft.keywords, hasLength(3));
+      expect(draft.mood, '🙂');
+    });
+  });
+
+  test('Summarizing → summaryFail → Done(draft=null)', () {
+    fakeAsync((async) {
+      final clock = _Clock(DateTime(2026, 4, 20, 21, 45));
+      final llm = FakeLlmPort()
+        ..onSummarize = (_) async => const Err<Summary, LlmError>(
+              LlmServerError(500),
+            );
+      final c = build(now: clock.now, llm: llm);
+      _bootToListening(async, c);
+      _buildTwoUserTurns(async, c);
+
+      clock.advance(const Duration(seconds: 45));
+      c.handle(const UserEnd());
+      async.flushMicrotasks();
+
+      expect(c.state, isA<Done>());
+      expect((c.state as Done).draft, isNull);
+    });
+  });
+
+  test('user 턴 < 2이면 Summarizing 건너뛰고 Done(null)', () {
+    fakeAsync((async) {
+      final clock = _Clock(DateTime(2026, 4, 20, 21, 45));
+      final llm = FakeLlmPort();
+      final c = build(now: clock.now, llm: llm);
+      _bootToListening(async, c);
+      // 사용자 턴 0개
+
+      clock.advance(const Duration(seconds: 45));
+      c.handle(const UserEnd());
+      async.flushMicrotasks();
+
+      expect(c.state, isA<Done>());
+      expect((c.state as Done).draft, isNull);
+      expect(llm.summarizeHistories, isEmpty);
     });
   });
 }
