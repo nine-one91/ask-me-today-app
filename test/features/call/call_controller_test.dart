@@ -377,6 +377,37 @@ void main() {
     });
   });
 
+  test('401 Unauthorized → Fatal', () {
+    fakeAsync((async) {
+      final llm = FakeLlmPort()
+        ..onReply = (_, __, ___) async =>
+            const Err<String, LlmError>(LlmUnauthorized());
+      final c = build(llm: llm);
+      _bootToListening(async, c);
+
+      c.handle(const SttFinal('x'));
+      async.flushMicrotasks();
+
+      expect(c.state, isA<Fatal>());
+      expect((c.state as Fatal).error, isA<LlmUnauthorized>());
+    });
+  });
+
+  test('LlmNetwork → 즉시 Listening drop', () {
+    fakeAsync((async) {
+      final llm = FakeLlmPort()
+        ..onReply = (_, __, ___) async =>
+            const Err<String, LlmError>(LlmNetwork());
+      final c = build(llm: llm);
+      _bootToListening(async, c);
+
+      c.handle(const SttFinal('x'));
+      async.flushMicrotasks();
+
+      expect(c.state, isA<Listening>());
+    });
+  });
+
   test('BadResponse 1회 재시도 후 실패 → Listening drop', () {
     fakeAsync((async) {
       final llm = FakeLlmPort()
