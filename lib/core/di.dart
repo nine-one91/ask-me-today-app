@@ -19,6 +19,7 @@ import '../services/wakelock_controller.dart';
 import '../services/wakelock_controller_impl.dart';
 import 'env.dart';
 import 'logger.dart';
+import 'meta_prefs.dart';
 
 final loggerProvider = Provider<AppLogger>((ref) {
   return AppLogger(level: Env.isDev ? LogLevel.debug : LogLevel.warning);
@@ -72,4 +73,8 @@ final permissionServiceProvider = Provider<PermissionService>((ref) {
 
 final wakelockControllerProvider = Provider<WakelockController>((ref) {
   return WakelockPlusController();
+});
+
+final metaPrefsProvider = Provider<MetaPrefs>((_) {
+  throw UnimplementedError('override in main()');
 });
