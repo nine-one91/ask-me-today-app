@@ -45,3 +45,15 @@ app.*.map.json
 /android/app/release
 .claude/
 CLAUDE-l.md
+
+# --- ask_me_today ---
+.env
+*.env.local
+.env.*.local
+
+# 서명 키
+*.p12
+*.keystore
+android/key.properties
+ios/Runner/GoogleService-Info.plist
+
