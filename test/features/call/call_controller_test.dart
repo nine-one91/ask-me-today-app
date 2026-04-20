@@ -648,4 +648,116 @@ void main() {
       expect(llm.summarizeHistories, isEmpty);
     });
   });
+
+  test('AiSpeaking → InterruptionBegan → Paused(interruption)', () {
+    fakeAsync((async) {
+      final tts = FakeTts();
+      final c = build(tts: tts);
+      _bootToAiSpeaking(async, c);
+
+      c.handle(const InterruptionBegan());
+      async.flushMicrotasks();
+
+      expect(c.state, isA<Paused>());
+      expect((c.state as Paused).reason, PauseReason.interruption);
+      expect((c.state as Paused).before, isA<AiSpeaking>());
+      expect(tts.isSpeaking, false);
+    });
+  });
+
+  test('Paused(interruption) → InterruptionEnded → before 상태 복귀', () {
+    fakeAsync((async) {
+      final c = build();
+      _bootToListening(async, c);
+
+      c.handle(const InterruptionBegan());
+      async.flushMicrotasks();
+      expect(c.state, isA<Paused>());
+
+      c.handle(const InterruptionEnded());
+      async.flushMicrotasks();
+
+      expect(c.state, isA<Listening>());
+    });
+  });
+
+  test('Listening → Backgrounded → Paused(backgrounded, pausedAt=now)', () {
+    fakeAsync((async) {
+      final clock = _Clock(DateTime(2026, 4, 20, 21, 45));
+      final c = build(now: clock.now);
+      _bootToListening(async, c);
+
+      c.handle(const Backgrounded());
+      async.flushMicrotasks();
+
+      expect(c.state, isA<Paused>());
+      final paused = c.state as Paused;
+      expect(paused.reason, PauseReason.backgrounded);
+      expect(paused.pausedAt, clock.current);
+    });
+  });
+
+  test('Paused(backgrounded) 11분 후 Foregrounded → Done', () {
+    fakeAsync((async) {
+      final clock = _Clock(DateTime(2026, 4, 20, 21, 45));
+      final c = build(now: clock.now);
+      _bootToListening(async, c);
+      c.handle(const Backgrounded());
+      async.flushMicrotasks();
+
+      clock.advance(const Duration(minutes: 11));
+      c.handle(const Foregrounded());
+      async.flushMicrotasks();
+
+      expect(c.state, isA<Done>());
+    });
+  });
+
+  test('Paused(backgrounded) 5분 후 Foregrounded → Paused 유지', () {
+    fakeAsync((async) {
+      final clock = _Clock(DateTime(2026, 4, 20, 21, 45));
+      final c = build(now: clock.now);
+      _bootToListening(async, c);
+      c.handle(const Backgrounded());
+      async.flushMicrotasks();
+
+      clock.advance(const Duration(minutes: 5));
+      c.handle(const Foregrounded());
+      async.flushMicrotasks();
+
+      expect(c.state, isA<Paused>());
+    });
+  });
+
+  test('Paused + UserContinue → before(Listening)로 복귀', () {
+    fakeAsync((async) {
+      final stt = FakeStt();
+      final c = build(stt: stt);
+      _bootToListening(async, c);
+      c.handle(const Backgrounded());
+      async.flushMicrotasks();
+
+      stt.calls.clear();
+      c.handle(const UserContinue());
+      async.flushMicrotasks();
+
+      expect(c.state, isA<Listening>());
+      expect(stt.calls, contains('start'));
+    });
+  });
+
+  test('Paused + UserDiscard → Done(null)', () {
+    fakeAsync((async) {
+      final c = build();
+      _bootToListening(async, c);
+      c.handle(const Backgrounded());
+      async.flushMicrotasks();
+
+      c.handle(const UserDiscard());
+      async.flushMicrotasks();
+
+      expect(c.state, isA<Done>());
+      expect((c.state as Done).draft, isNull);
+    });
+  });
 }

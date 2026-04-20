@@ -160,6 +160,83 @@ class CallController extends StateNotifier<CallState> {
           crisisMode: s.crisisMode,
         );
         unawaited(_runSummary());
+      case (
+          AiSpeaking() || Listening() || Transcribing() || Thinking(),
+          InterruptionBegan(),
+        ):
+        _cancelSilenceTimer();
+        await tts.stop();
+        await stt.cancel();
+        state = Paused(
+          before: s,
+          reason: PauseReason.interruption,
+          history: s.history,
+          elapsed: _computeElapsed(),
+          crisisMode: s.crisisMode,
+          soften1Used: s.soften1Used,
+          soften2Used: s.soften2Used,
+        );
+      case (
+          Paused(reason: PauseReason.interruption, :final before),
+          InterruptionEnded(),
+        ):
+        if (before is Listening) {
+          _enterListening(
+            history: before.history,
+            crisisMode: before.crisisMode,
+            soften1Used: before.soften1Used,
+            soften2Used: before.soften2Used,
+          );
+          await audio.configureForStt();
+          await stt.startListening();
+        } else if (before is AiSpeaking) {
+          state = before;
+          await audio.configureForTts();
+          await tts.speak(before.text);
+        } else {
+          state = before;
+        }
+      case (
+          AiSpeaking() || Listening() || Transcribing() || Thinking(),
+          Backgrounded(),
+        ):
+        _cancelSilenceTimer();
+        await tts.stop();
+        await stt.cancel();
+        state = Paused(
+          before: s,
+          reason: PauseReason.backgrounded,
+          pausedAt: now(),
+          history: s.history,
+          elapsed: _computeElapsed(),
+          crisisMode: s.crisisMode,
+          soften1Used: s.soften1Used,
+          soften2Used: s.soften2Used,
+        );
+      case (
+          Paused(reason: PauseReason.backgrounded, :final pausedAt),
+          Foregrounded(),
+        ):
+        final startedAt = pausedAt ?? now();
+        if (now().difference(startedAt) > bgDiscardTimeout) {
+          state = Done(history: s.history);
+        }
+      // < 10분이면 Paused 유지 (UI가 continue/discard 다이얼로그 노출)
+      case (Paused(:final before), UserContinue()):
+        if (before is Listening) {
+          _enterListening(
+            history: before.history,
+            crisisMode: before.crisisMode,
+            soften1Used: before.soften1Used,
+            soften2Used: before.soften2Used,
+          );
+          await audio.configureForStt();
+          await stt.startListening();
+        } else {
+          state = before;
+        }
+      case (Paused(), UserDiscard()):
+        state = Done(history: s.history);
       default:
         break;
     }
