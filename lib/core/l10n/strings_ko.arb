@@ -1,0 +1,10 @@
+{
+  "@@locale": "ko",
+  "appTitle": "하루 회고",
+  "@appTitle": { "description": "앱 표시명" },
+  "homeEmptyTitle": "아직 기록이 없어",
+  "homeEmptyCta": "오늘 통화하기",
+  "permissionMicTitle": "마이크가 필요해",
+  "permissionMicBody": "음성 회고를 위해 마이크 접근이 필요해. 기기 안에만 저장돼.",
+  "permissionOpenSettings": "설정 열기"
+}
