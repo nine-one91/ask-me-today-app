@@ -2,6 +2,7 @@ import 'package:ask_me_today/features/call/call_controller.dart';
 import 'package:ask_me_today/features/call/call_event.dart';
 import 'package:ask_me_today/features/call/call_state.dart';
 import 'package:ask_me_today/features/call/timings.dart';
+import 'package:ask_me_today/services/tts_service.dart';
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -56,6 +57,45 @@ void main() {
       expect(c.state, isA<AiSpeaking>());
       expect(tts.spokenTexts, isNotEmpty);
       expect(audio.calls, contains('forTts'));
+    });
+  });
+
+  // Test helper: drive Idle → AiSpeaking(opener) synchronously under fakeAsync.
+  void _bootToAiSpeaking(FakeAsync async, CallController c) {
+    c.handle(const StartCall());
+    async.elapse(countdownTick * 5);
+    async.flushMicrotasks();
+  }
+
+  test('AiSpeaking.ttsComplete → Listening(firstTurn=true) + Stt.start', () {
+    fakeAsync((async) {
+      final stt = FakeStt();
+      final audio = FakeAudioSession();
+      final c = build(stt: stt, audio: audio);
+      _bootToAiSpeaking(async, c);
+      expect(c.state, isA<AiSpeaking>());
+
+      c.handle(const TtsComplete());
+      async.flushMicrotasks();
+
+      expect(c.state, isA<Listening>());
+      expect((c.state as Listening).firstTurn, true);
+      expect(stt.calls, contains('start'));
+      expect(audio.calls, contains('forStt'));
+    });
+  });
+
+  test('AiSpeaking.ttsErrored도 Listening으로 전이 (자막 fallback)', () {
+    fakeAsync((async) {
+      final stt = FakeStt();
+      final c = build(stt: stt);
+      _bootToAiSpeaking(async, c);
+
+      c.handle(const TtsErrored(TtsEvent(kind: TtsEventKind.error)));
+      async.flushMicrotasks();
+
+      expect(c.state, isA<Listening>());
+      expect(stt.calls, contains('start'));
     });
   });
 }

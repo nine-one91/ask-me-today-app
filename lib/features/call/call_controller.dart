@@ -66,6 +66,17 @@ class CallController extends StateNotifier<CallState> {
           await audio.configureForTts();
           await tts.speak(text);
         }
+      case (AiSpeaking(:final history), TtsComplete() || TtsErrored()):
+        await audio.configureForStt();
+        await stt.startListening();
+        state = Listening(
+          firstTurn: !history.any((m) => m.role == 'user'),
+          history: history,
+          elapsed: _computeElapsed(),
+          crisisMode: s.crisisMode,
+          soften1Used: s.soften1Used,
+          soften2Used: s.soften2Used,
+        );
       default:
         break;
     }
