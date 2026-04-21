@@ -6,6 +6,8 @@ import 'package:http/http.dart' as http;
 
 import '../data/models/retrospect.dart';
 import '../data/repositories/retrospect_repository.dart';
+import '../features/call/call_controller.dart';
+import '../features/call/call_state.dart';
 import '../features/call/llm_port.dart';
 import '../services/audio_session_service.dart';
 import '../services/connectivity_service.dart';
@@ -81,4 +83,19 @@ final metaPrefsProvider = Provider<MetaPrefs>((_) {
 
 final onlineProvider = StreamProvider<bool>((ref) {
   return ref.watch(connectivityServiceProvider).isOnline;
+});
+
+final callControllerProvider =
+    StateNotifierProvider.autoDispose<CallController, CallState>((ref) {
+  final prefs = ref.watch(metaPrefsProvider);
+  return CallController(
+    stt: ref.watch(sttServiceProvider),
+    tts: ref.watch(ttsServiceProvider),
+    audio: ref.watch(audioSessionServiceProvider),
+    llm: ref.watch(llmPortProvider),
+    wakelock: ref.watch(wakelockControllerProvider),
+    now: DateTime.now,
+    lastOpener: prefs.lastOpener,
+    gapSinceLast: null,
+  );
 });
