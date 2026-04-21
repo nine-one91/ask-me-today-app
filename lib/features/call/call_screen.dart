@@ -12,6 +12,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/di.dart';
 import '../../core/l10n/generated/app_localizations.dart';
 import '../../core/router.dart';
+import '../../core/ux/coachmark.dart';
 import '../../core/ux/semantics_announcer.dart';
 import 'call_event.dart';
 import 'call_state.dart';
@@ -40,7 +41,14 @@ class _CallScreenState extends ConsumerState<CallScreen>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
       ref.read(callControllerProvider.notifier).handle(const StartCall());
+      maybeShowCoachmark(
+        context: context,
+        prefs: ref.read(metaPrefsProvider),
+        key: 'call_first',
+        message: AppLocalizations.of(context).callCoachmark,
+      );
     });
   }
 

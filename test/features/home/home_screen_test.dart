@@ -4,9 +4,12 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:ask_me_today/core/di.dart';
 import 'package:ask_me_today/core/l10n/generated/app_localizations.dart';
+import 'package:ask_me_today/core/meta_prefs.dart';
 import 'package:ask_me_today/data/models/retrospect.dart';
 import 'package:ask_me_today/data/models/turn.dart';
 import 'package:ask_me_today/features/home/home_screen.dart';
+
+import '../../helpers.dart';
 
 Widget _wrap({required Widget child, required List<Override> overrides}) {
   return ProviderScope(
@@ -23,6 +26,12 @@ Widget _wrap({required Widget child, required List<Override> overrides}) {
 }
 
 void main() {
+  late MetaPrefs prefs;
+
+  setUpAll(() async {
+    prefs = await openSeenMetaPrefs(boxSuffix: '_home');
+  });
+
   testWidgets('빈 상태 — 일러스트 카피와 CTA 노출', (tester) async {
     await tester.pumpWidget(_wrap(
       child: const HomeScreen(),
@@ -33,6 +42,7 @@ void main() {
         onlineProvider.overrideWith(
           (_) => Stream<bool>.value(true),
         ),
+        metaPrefsProvider.overrideWithValue(prefs),
       ],
     ));
     await tester.pump();
@@ -56,6 +66,7 @@ void main() {
       overrides: [
         retrospectsProvider.overrideWith((_) => Stream<List<Retrospect>>.value([item])),
         onlineProvider.overrideWith((_) => Stream<bool>.value(true)),
+        metaPrefsProvider.overrideWithValue(prefs),
       ],
     ));
     await tester.pump();
@@ -74,6 +85,7 @@ void main() {
         onlineProvider.overrideWith(
           (_) => Stream<bool>.value(false),
         ),
+        metaPrefsProvider.overrideWithValue(prefs),
       ],
     ));
     await tester.pump();

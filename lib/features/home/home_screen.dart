@@ -10,6 +10,7 @@ import 'package:intl/intl.dart';
 import '../../core/di.dart';
 import '../../core/l10n/generated/app_localizations.dart';
 import '../../core/router.dart';
+import '../../core/ux/coachmark.dart';
 import '../../core/ux/haptics.dart';
 import '../call/openers.dart';
 import 'home_controller.dart';
@@ -23,6 +24,15 @@ class HomeScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l = AppLocalizations.of(context);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!context.mounted) return;
+      maybeShowCoachmark(
+        context: context,
+        prefs: ref.read(metaPrefsProvider),
+        key: 'home_cta',
+        message: l.homeCoachmark,
+      );
+    });
     final list = ref.watch(retrospectsProvider);
     final onlineAsync = ref.watch(onlineProvider);
     final online = onlineAsync.maybeWhen(data: (v) => v, orElse: () => true);
