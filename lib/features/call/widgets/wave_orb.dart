@@ -19,7 +19,32 @@ class _WaveOrbState extends State<WaveOrb>
   late final AnimationController _ctrl = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 900),
-  )..repeat(reverse: true);
+  );
+
+  bool _reduce = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _reduce = MediaQuery.of(context).disableAnimations;
+    _syncTicker();
+  }
+
+  @override
+  void didUpdateWidget(WaveOrb old) {
+    super.didUpdateWidget(old);
+    _syncTicker();
+  }
+
+  void _syncTicker() {
+    final shouldAnimate = widget.mode == OrbMode.aiSpeaking && !_reduce;
+    if (shouldAnimate && !_ctrl.isAnimating) {
+      _ctrl.repeat(reverse: true);
+    } else if (!shouldAnimate && _ctrl.isAnimating) {
+      _ctrl.stop();
+      _ctrl.value = 0;
+    }
+  }
 
   @override
   void dispose() {
@@ -29,7 +54,6 @@ class _WaveOrbState extends State<WaveOrb>
 
   @override
   Widget build(BuildContext context) {
-    final reduce = MediaQuery.of(context).disableAnimations;
     final ringColor = switch (widget.mode) {
       OrbMode.aiSpeaking || OrbMode.listening || OrbMode.thinking =>
         const Color(0xFF7FFFD4),
@@ -39,7 +63,7 @@ class _WaveOrbState extends State<WaveOrb>
     return AnimatedBuilder(
       animation: _ctrl,
       builder: (_, __) {
-        final scale = (widget.mode == OrbMode.aiSpeaking && !reduce)
+        final scale = (widget.mode == OrbMode.aiSpeaking && !_reduce)
             ? (0.95 + 0.10 * _ctrl.value)
             : 1.0;
         return Transform.scale(

@@ -12,34 +12,36 @@ class CountdownOrb extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
-    return Stack(
-      children: [
-        Positioned(
-          top: 0,
-          left: 0,
-          child: TextButton(
-            onPressed: onCancel,
-            child: Text(l.callCountdownCancel,
-                style: const TextStyle(color: Color(0xFFA1A1AA))),
+    return SizedBox.expand(
+      child: Stack(
+        children: [
+          Positioned(
+            top: 0,
+            left: 0,
+            child: TextButton(
+              onPressed: onCancel,
+              child: Text(l.callCountdownCancel,
+                  style: const TextStyle(color: Color(0xFFA1A1AA))),
+            ),
           ),
-        ),
-        Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text('$value',
-                  style: const TextStyle(
-                      color: Color(0xFF7FFFD4),
-                      fontSize: 120,
-                      fontWeight: FontWeight.w400)),
-              const SizedBox(height: 16),
-              Text(l.callCountdownCaption,
-                  style:
-                      const TextStyle(color: Color(0xFF52525B), fontSize: 13)),
-            ],
+          Center(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text('$value',
+                    style: const TextStyle(
+                        color: Color(0xFF7FFFD4),
+                        fontSize: 120,
+                        fontWeight: FontWeight.w400)),
+                const SizedBox(height: 16),
+                Text(l.callCountdownCaption,
+                    style:
+                        const TextStyle(color: Color(0xFF52525B), fontSize: 13)),
+              ],
+            ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }
