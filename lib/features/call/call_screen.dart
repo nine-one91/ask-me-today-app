@@ -46,6 +46,8 @@ class _CallScreenState extends ConsumerState<CallScreen>
 
   @override
   void dispose() {
+    _sheetOpen = false;
+    _dialogOpen = false;
     WidgetsBinding.instance.removeObserver(this);
     _announcer.dispose();
     super.dispose();
@@ -67,6 +69,8 @@ class _CallScreenState extends ConsumerState<CallScreen>
     }
   }
 
+  // MVP reuses EndConfirmSheet for both user-tap and silence-triggered ConfirmingEnd.
+  // The fork to SilenceEndSheet is deferred to Phase 4 (UI_GUIDE §14.6 vs §14.5 differ in copy + button styling).
   Future<void> _handleConfirmingEnd() async {
     if (_sheetOpen) return;
     _sheetOpen = true;
@@ -84,7 +88,7 @@ class _CallScreenState extends ConsumerState<CallScreen>
   }
 
   Future<void> _handlePaused(Paused state) async {
-    if (_dialogOpen) return;
+    if (_dialogOpen || _sheetOpen) return; // don't stack on top of existing modal
     if (state.reason == PauseReason.crisis) return; // crisis: no dialog
     _dialogOpen = true;
     final choice = await showInterruptionDialog(context);
@@ -120,19 +124,22 @@ class _CallScreenState extends ConsumerState<CallScreen>
     if (next is ConfirmingEnd) unawaited(_handleConfirmingEnd());
     if (next is Paused) unawaited(_handlePaused(next));
     if (next is Done) {
+      if (_sheetOpen || _dialogOpen) {
+        Navigator.of(context).pop();
+      }
       Future.microtask(() {
         if (!mounted) return;
-        unawaited(
-          Navigator.of(context).pushReplacementNamed(AppRoutes.summary),
-        );
+        unawaited(Navigator.of(context).pushReplacementNamed(AppRoutes.summary));
       });
     }
     if (next is Fatal) {
+      if (_sheetOpen || _dialogOpen) {
+        Navigator.of(context).pop();
+      }
       Future.microtask(() {
         if (!mounted) return;
         unawaited(
-          Navigator.of(context)
-              .pushNamedAndRemoveUntil(AppRoutes.home, (_) => false),
+          Navigator.of(context).pushNamedAndRemoveUntil(AppRoutes.home, (_) => false),
         );
       });
     }
@@ -155,7 +162,14 @@ class _CallScreenState extends ConsumerState<CallScreen>
                 right: 0,
                 child: Center(child: _ElapsedLabel(state: state)),
               ),
-              Center(child: _CenterStage(state: state)),
+              Center(
+                child: _CenterStage(
+                  state: state,
+                  onCancel: () => ref
+                      .read(callControllerProvider.notifier)
+                      .handle(const UserCancelStarting()),
+                ),
+              ),
               Positioned(
                 bottom: 70,
                 left: 0,
@@ -178,18 +192,17 @@ class _CallScreenState extends ConsumerState<CallScreen>
   }
 }
 
-class _CenterStage extends ConsumerWidget {
-  const _CenterStage({required this.state});
+class _CenterStage extends StatelessWidget {
+  const _CenterStage({required this.state, required this.onCancel});
   final CallState state;
+  final VoidCallback onCancel;
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     if (state is Starting) {
       final s = state as Starting;
       return CountdownOrb(
         value: s.countdown,
-        onCancel: () => ref
-            .read(callControllerProvider.notifier)
-            .handle(const UserCancelStarting()),
+        onCancel: onCancel,
       );
     }
     final mode = switch (state) {
