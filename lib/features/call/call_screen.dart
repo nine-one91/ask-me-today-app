@@ -127,9 +127,13 @@ class _CallScreenState extends ConsumerState<CallScreen>
       if (_sheetOpen || _dialogOpen) {
         Navigator.of(context).pop();
       }
+      final draft = next.draft;
       Future.microtask(() {
         if (!mounted) return;
-        unawaited(Navigator.of(context).pushReplacementNamed(AppRoutes.summary));
+        unawaited(Navigator.of(context).pushReplacementNamed(
+          AppRoutes.summary,
+          arguments: draft,
+        ));
       });
     }
     if (next is Fatal) {
