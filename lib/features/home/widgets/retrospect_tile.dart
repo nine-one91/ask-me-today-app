@@ -2,6 +2,7 @@
 
 import 'package:flutter/material.dart';
 
+import '../../../core/l10n/generated/app_localizations.dart';
 import '../../../data/models/retrospect.dart';
 
 class RetrospectTile extends StatelessWidget {
@@ -32,7 +33,7 @@ class RetrospectTile extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    r.summary.isEmpty ? '원문만 저장됨' : r.summary,
+                    r.summary.isEmpty ? AppLocalizations.of(context).homeRawOnlyPlaceholder : r.summary,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.titleMedium,

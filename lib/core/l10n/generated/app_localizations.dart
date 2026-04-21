@@ -130,6 +130,18 @@ abstract class AppLocalizations {
   /// **'지난 기록'**
   String get homePastSection;
 
+  /// No description provided for @homeError.
+  ///
+  /// In ko, this message translates to:
+  /// **'잠깐 문제가 있어요.'**
+  String get homeError;
+
+  /// No description provided for @homeRawOnlyPlaceholder.
+  ///
+  /// In ko, this message translates to:
+  /// **'원문만 저장됨'**
+  String get homeRawOnlyPlaceholder;
+
   /// No description provided for @homeOfflineBanner.
   ///
   /// In ko, this message translates to:

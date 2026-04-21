@@ -8,6 +8,8 @@
   "homeCtaPrimary": "오늘 통화하기",
   "homeCtaHint": "조용한 곳에서 편하게 말해봐",
   "homePastSection": "지난 기록",
+  "homeError": "잠깐 문제가 있어요.",
+  "homeRawOnlyPlaceholder": "원문만 저장됨",
   "homeOfflineBanner": "오프라인이야. 연결되면 다시 시작할 수 있어.",
   "homeFirstSavedBannerTitle": "첫 회고가 저장됐어.",
   "homeFirstSavedBannerBody": "언제든 다시 볼 수 있어.",

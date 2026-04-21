@@ -27,6 +27,12 @@ class AppLocalizationsKo extends AppLocalizations {
   String get homePastSection => '지난 기록';
 
   @override
+  String get homeError => '잠깐 문제가 있어요.';
+
+  @override
+  String get homeRawOnlyPlaceholder => '원문만 저장됨';
+
+  @override
   String get homeOfflineBanner => '오프라인이야. 연결되면 다시 시작할 수 있어.';
 
   @override

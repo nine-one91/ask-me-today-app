@@ -39,7 +39,7 @@ class HomeScreen extends ConsumerWidget {
           padding: const EdgeInsets.fromLTRB(20, 24, 20, 24),
           child: list.when(
             loading: () => const Center(child: CircularProgressIndicator()),
-            error: (_, __) => const Center(child: Text('잠깐 문제가 있어요.')),
+            error: (_, __) => Center(child: Text(l.homeError)),
             data: (items) => Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -63,6 +63,11 @@ class HomeScreen extends ConsumerWidget {
                         : null,
                     child: Text(l.homeCtaPrimary),
                   ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  l.homeCtaHint,
+                  style: const TextStyle(color: Color(0xFF52525B), fontSize: 12),
                 ),
                 if (!online) const OfflineBanner(),
                 const SizedBox(height: 24),
