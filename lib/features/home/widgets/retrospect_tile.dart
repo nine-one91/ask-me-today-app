@@ -1,5 +1,7 @@
 // 회고 1건을 표시하는 목록 타일. 날짜 뱃지·요약·키워드·통화 시간을 포함한다.
 
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../../../core/l10n/generated/app_localizations.dart';
@@ -53,7 +55,9 @@ class RetrospectTile extends StatelessWidget {
                   ],
                   const SizedBox(height: 8),
                   Text(
-                    '${(r.durationSec / 60).ceil()}분 · ${r.mood.isEmpty ? '' : r.mood}',
+                    r.mood.isEmpty
+                        ? '${math.max(1, (r.durationSec / 60).ceil())}분'
+                        : '${math.max(1, (r.durationSec / 60).ceil())}분 · ${r.mood}',
                     style: theme.textTheme.bodySmall,
                   ),
                 ],

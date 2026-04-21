@@ -7,16 +7,6 @@ import 'package:ask_me_today/core/l10n/generated/app_localizations.dart';
 import 'package:ask_me_today/data/models/retrospect.dart';
 import 'package:ask_me_today/data/models/turn.dart';
 import 'package:ask_me_today/features/home/home_screen.dart';
-import 'package:ask_me_today/services/connectivity_service.dart';
-
-class _FakeConnectivity implements ConnectivityService {
-  _FakeConnectivity({required this.online});
-  final bool online;
-  @override
-  Stream<bool> get isOnline => Stream<bool>.value(online);
-  @override
-  Future<bool> currentlyOnline() async => online;
-}
 
 Widget _wrap({required Widget child, required List<Override> overrides}) {
   return ProviderScope(
@@ -43,8 +33,6 @@ void main() {
         onlineProvider.overrideWith(
           (_) => Stream<bool>.value(true),
         ),
-        connectivityServiceProvider
-            .overrideWithValue(_FakeConnectivity(online: true)),
       ],
     ));
     await tester.pump();
@@ -68,8 +56,6 @@ void main() {
       overrides: [
         retrospectsProvider.overrideWith((_) => Stream<List<Retrospect>>.value([item])),
         onlineProvider.overrideWith((_) => Stream<bool>.value(true)),
-        connectivityServiceProvider
-            .overrideWithValue(_FakeConnectivity(online: true)),
       ],
     ));
     await tester.pump();
@@ -88,8 +74,6 @@ void main() {
         onlineProvider.overrideWith(
           (_) => Stream<bool>.value(false),
         ),
-        connectivityServiceProvider
-            .overrideWithValue(_FakeConnectivity(online: false)),
       ],
     ));
     await tester.pump();

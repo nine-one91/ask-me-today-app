@@ -67,7 +67,7 @@ class HomeScreen extends ConsumerWidget {
                 const SizedBox(height: 8),
                 Text(
                   l.homeCtaHint,
-                  style: const TextStyle(color: Color(0xFF52525B), fontSize: 12),
+                  style: const TextStyle(color: Color(0xFF52525B), fontSize: 13),
                 ),
                 if (!online) const OfflineBanner(),
                 const SizedBox(height: 24),
