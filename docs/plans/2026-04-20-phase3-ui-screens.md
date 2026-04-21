@@ -2872,3 +2872,12 @@ git commit --allow-empty -m "chore(phase-3): UI screens + UX glue done, builds g
 
 - **Phase 4 — 인터럽션·백그라운드·위기 UI 통합 + 마이크로 리워드 토스트 노출 + dev STT 모의 토글**: CallController 라이프사이클 다이얼로그 실기 검증, 토스트 디자인(`#242428` 배경, 시맨틱 컬러), `Haptics.errorBuzz` 일일 카운터 적용, 캡션 항상-표시 설정 노출.
 - **Phase 5 — QA 체크리스트(E01–E34) + 통합 테스트 + 릴리즈 빌드 준비**: PRD §13 DoD, ARB 회귀, 보안 체크리스트, ADR-005 서버 프록시 결정.
+
+## Phase 3 종료 시 Phase 4로 이관된 항목 (2026-04-21)
+
+코드 리뷰에서 짚인 issue 중 Phase 3 범위 밖이라 의도적으로 보류:
+
+- **`_AppRoot` 권한 FutureBuilder는 한 번만 평가됨.** 사용자가 iOS Settings에서 권한 허가 후 앱 복귀 시 `PermissionScreen`이 그대로 남는다. `WidgetsBindingObserver`로 `resumed` 시 재평가하도록 수정. CLAUDE.md "권한 영구 거부 시 설정 딥링크" 실기 검증 항목과 묶어서 Phase 4 QA에서 처리.
+- **`SummaryController.pickRewardMessage`는 dead code이며 `rewardDay3` ARB 카피("3일째 같이 있네. 고마워.")가 ADR-026 streak 표시 금지와 회색지대.** 토스트 surface 와이어업 전 product 결정 필요: (a) 비-streak 어휘로 카피 교체, 또는 (b) 함수와 `rewardDay2`/`rewardDay3` 키 삭제. Phase 4에서 "마이크로 리워드 토스트 노출" 작업 시작 시 결정.
+- **`test/helpers.dart::openSeenMetaPrefs` 테스트 간 `Hive.init` 경로 충돌 가능성.** 현재는 boxSuffix로 이름 충돌만 회피. 테스트 isolate 공유 환경에서 fragility가 나타나면 Phase 4에서 단일 setUpAll 패턴으로 정리.
+- **`_AppRoot` 권한 체크 동안 1프레임 빈 화면.** Low-end Android에서만 미세하게 감지. Phase 4 polish — `main()`에서 사전 평가 후 `initialRoute` 결정으로 fix 가능.
