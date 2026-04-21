@@ -5,10 +5,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hive_flutter/hive_flutter.dart';
+import 'package:intl/date_symbol_data_local.dart';
 
 import 'app.dart';
 import 'core/di.dart';
 import 'core/env.dart';
+import 'core/meta_prefs.dart';
 import 'data/hive_boxes.dart';
 import 'data/models/retrospect.dart';
 import 'data/models/turn.dart';
@@ -22,6 +24,8 @@ Future<void> main() async {
   await SystemChrome.setPreferredOrientations(const [
     DeviceOrientation.portraitUp,
   ]);
+
+  await initializeDateFormatting('ko');
 
   try {
     await Env.load();
@@ -47,6 +51,9 @@ Future<void> main() async {
   await tts.initialize();
   final audio = await AudioSessionServiceImpl.create();
 
+  final metaBox = await Hive.openBox<dynamic>(HiveBoxes.appMeta);
+  final prefs = MetaPrefs(metaBox);
+
   runApp(
     ProviderScope(
       overrides: [
@@ -54,6 +61,7 @@ Future<void> main() async {
         sttServiceProvider.overrideWithValue(stt),
         ttsServiceProvider.overrideWithValue(tts),
         audioSessionServiceProvider.overrideWithValue(audio),
+        metaPrefsProvider.overrideWithValue(prefs),
       ],
       child: const AskMeTodayApp(),
     ),

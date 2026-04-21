@@ -6,6 +6,8 @@ import 'package:http/http.dart' as http;
 
 import '../data/models/retrospect.dart';
 import '../data/repositories/retrospect_repository.dart';
+import '../features/call/call_controller.dart';
+import '../features/call/call_state.dart';
 import '../features/call/llm_port.dart';
 import '../services/audio_session_service.dart';
 import '../services/connectivity_service.dart';
@@ -19,6 +21,7 @@ import '../services/wakelock_controller.dart';
 import '../services/wakelock_controller_impl.dart';
 import 'env.dart';
 import 'logger.dart';
+import 'meta_prefs.dart';
 
 final loggerProvider = Provider<AppLogger>((ref) {
   return AppLogger(level: Env.isDev ? LogLevel.debug : LogLevel.warning);
@@ -72,4 +75,27 @@ final permissionServiceProvider = Provider<PermissionService>((ref) {
 
 final wakelockControllerProvider = Provider<WakelockController>((ref) {
   return WakelockPlusController();
+});
+
+final metaPrefsProvider = Provider<MetaPrefs>((_) {
+  throw UnimplementedError('override in main()');
+});
+
+final onlineProvider = StreamProvider<bool>((ref) {
+  return ref.watch(connectivityServiceProvider).isOnline;
+});
+
+final callControllerProvider =
+    StateNotifierProvider.autoDispose<CallController, CallState>((ref) {
+  final prefs = ref.watch(metaPrefsProvider);
+  return CallController(
+    stt: ref.watch(sttServiceProvider),
+    tts: ref.watch(ttsServiceProvider),
+    audio: ref.watch(audioSessionServiceProvider),
+    llm: ref.watch(llmPortProvider),
+    wakelock: ref.watch(wakelockControllerProvider),
+    now: DateTime.now,
+    lastOpener: prefs.lastOpener,
+    gapSinceLast: null,
+  );
 });
