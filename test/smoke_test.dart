@@ -6,7 +6,6 @@ import 'package:ask_me_today/app.dart';
 import 'package:ask_me_today/core/di.dart';
 import 'package:ask_me_today/core/meta_prefs.dart';
 import 'package:ask_me_today/data/models/retrospect.dart';
-import 'package:ask_me_today/services/permission_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';

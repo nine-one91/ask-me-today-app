@@ -1,7 +1,10 @@
 // lib/core/ux/coachmark.dart
 //
 // 단발성 말풍선 1회 노출. MetaPrefs에 seen 플래그 기록.
-// 호출 측: WidgetsBinding.instance.addPostFrameCallback에서 maybeShow().
+// 호출 측: addPostFrameCallback에서 maybeShowCoachmark(...).
+// 자동 해제 후에도 OverlayEntry가 살아있으면 안전하게 무시한다.
+
+import 'dart:async';
 
 import 'package:flutter/material.dart';
 
@@ -36,6 +39,7 @@ Future<void> maybeShowCoachmark({
     );
   });
   Overlay.of(context, rootOverlay: true).insert(entry);
-  await Future<void>.delayed(autoDismissAfter);
-  entry.remove();
+  Timer(autoDismissAfter, () {
+    if (entry.mounted) entry.remove();
+  });
 }

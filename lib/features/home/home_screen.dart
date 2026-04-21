@@ -18,21 +18,31 @@ import 'widgets/empty_state.dart';
 import 'widgets/offline_banner.dart';
 import 'widgets/retrospect_tile.dart';
 
-class HomeScreen extends ConsumerWidget {
+class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final l = AppLocalizations.of(context);
+  ConsumerState<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends ConsumerState<HomeScreen> {
+  @override
+  void initState() {
+    super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!context.mounted) return;
+      if (!mounted) return;
       maybeShowCoachmark(
         context: context,
         prefs: ref.read(metaPrefsProvider),
         key: 'home_cta',
-        message: l.homeCoachmark,
+        message: AppLocalizations.of(context).homeCoachmark,
       );
     });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
     final list = ref.watch(retrospectsProvider);
     final onlineAsync = ref.watch(onlineProvider);
     final online = onlineAsync.maybeWhen(data: (v) => v, orElse: () => true);
