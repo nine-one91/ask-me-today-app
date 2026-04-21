@@ -2,6 +2,8 @@
 // permanentlyDenied면 설정 딥링크. 허용 후 HomeScreen으로 교체.
 // HomeScreen을 직접 임포트하지 않고 AppRoutes.home 명명 라우트를 사용한다.
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -23,6 +25,7 @@ class _PermissionScreenState extends ConsumerState<PermissionScreen> {
   Future<void> _request() async {
     setState(() => _busy = true);
     final svc = ref.read(permissionServiceProvider);
+    final navigator = Navigator.of(context); // capture before awaits
     final mic = await svc.request(AppPermission.microphone);
     final speech = await svc.request(AppPermission.speechRecognition);
     final granted =
@@ -35,7 +38,7 @@ class _PermissionScreenState extends ConsumerState<PermissionScreen> {
       _permanentlyDenied = permDenied;
     });
     if (granted) {
-      await Navigator.of(context).pushReplacementNamed(AppRoutes.home);
+      unawaited(navigator.pushReplacementNamed(AppRoutes.home));
     }
   }
 
@@ -65,9 +68,11 @@ class _PermissionScreenState extends ConsumerState<PermissionScreen> {
                   onPressed: _busy
                       ? null
                       : (_permanentlyDenied
-                          ? () async => await ref
-                              .read(permissionServiceProvider)
-                              .openAppSettings()
+                          ? () {
+                              ref
+                                  .read(permissionServiceProvider)
+                                  .openAppSettings();
+                            }
                           : _request),
                   child: Text(
                     _permanentlyDenied
