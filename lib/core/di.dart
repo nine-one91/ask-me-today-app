@@ -78,3 +78,7 @@ final wakelockControllerProvider = Provider<WakelockController>((ref) {
 final metaPrefsProvider = Provider<MetaPrefs>((_) {
   throw UnimplementedError('override in main()');
 });
+
+final onlineProvider = StreamProvider<bool>((ref) {
+  return ref.watch(connectivityServiceProvider).isOnline;
+});
